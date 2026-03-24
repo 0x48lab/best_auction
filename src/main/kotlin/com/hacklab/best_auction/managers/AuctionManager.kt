@@ -703,6 +703,40 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
         }
     }
 
+    fun getDistinctMaterials(): List<Pair<String, ItemStack?>> {
+        return transaction {
+            val seen = mutableSetOf<String>()
+            val results = mutableListOf<Pair<String, ItemStack?>>()
+
+            AuctionItems.select { AuctionItems.materialType neq "" }
+                .orderBy(AuctionItems.createdAt to SortOrder.DESC)
+                .forEach { row ->
+                    val mat = row[AuctionItems.materialType]
+                    if (mat !in seen) {
+                        seen.add(mat)
+                        val item = ItemUtils.deserializeItemStack(row[AuctionItems.itemData])
+                        results.add(Pair(mat, item))
+                    }
+                }
+
+            // Legacy data without materialType
+            AuctionItems.select { AuctionItems.materialType eq "" }
+                .orderBy(AuctionItems.createdAt to SortOrder.DESC)
+                .forEach { row ->
+                    val item = ItemUtils.deserializeItemStack(row[AuctionItems.itemData])
+                    if (item != null) {
+                        val mat = item.type.name
+                        if (mat !in seen) {
+                            seen.add(mat)
+                            results.add(Pair(mat, item))
+                        }
+                    }
+                }
+
+            results
+        }
+    }
+
     // Test data generation method
     fun createAuctionItem(
         sellerUuid: UUID,

@@ -371,7 +371,7 @@ class AuctionUI : Listener {
         val clickedItem = event.currentItem ?: return
 
         when {
-            title.contains(historyTitle) -> plugin.auctionCommand.handleHistoryClick(player, event.rawSlot, plugin)
+            title.contains(historyTitle) -> plugin.auctionCommand.handleHistoryClick(player, event.rawSlot, title, plugin)
             title.contains(auctionHouseTitle) -> handleMainMenuClick(player, event.rawSlot, clickedItem, plugin, event.isRightClick)
             isCategoryPage -> handleSubPageClick(player, event.rawSlot, clickedItem, plugin, event.isRightClick)
             title.startsWith(SEARCH_TITLE) || title.contains(searchResultsTitle) -> handleSubPageClick(player, event.rawSlot, clickedItem, plugin, event.isRightClick)

@@ -443,30 +443,36 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
                     return true
                 }
 
-                val item = sender.inventory.itemInMainHand
-                if (item.type == Material.AIR) {
-                    plugin.langManager.sendErrorMessage(sender, "history.no_item_in_hand")
-                    return true
-                }
-
                 val isList = args.any { it.lowercase() == "list" }
-                val isEnchant = args.any { it.lowercase() == "enchant" }
 
-                sender.server.scheduler.runTaskAsynchronously(plugin, Runnable {
-                    val history = plugin.auctionManager.getItemHistory(
-                        materialType = item.type.name,
-                        matchEnchantments = isEnchant,
-                        referenceItem = if (isEnchant) item else null
-                    )
+                if (isList) {
+                    // /ah history list [enchant] - requires item in hand
+                    val item = sender.inventory.itemInMainHand
+                    if (item.type == Material.AIR) {
+                        plugin.langManager.sendErrorMessage(sender, "history.no_item_in_hand")
+                        return true
+                    }
+                    val isEnchant = args.any { it.lowercase() == "enchant" }
 
-                    sender.server.scheduler.runTask(plugin, Runnable {
-                        if (isList) {
+                    sender.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                        val history = plugin.auctionManager.getItemHistory(
+                            materialType = item.type.name,
+                            matchEnchantments = isEnchant,
+                            referenceItem = if (isEnchant) item else null
+                        )
+                        sender.server.scheduler.runTask(plugin, Runnable {
                             sendHistoryChat(sender, item, history, isEnchant)
-                        } else {
-                            openHistoryGUI(sender, item, history, isEnchant)
-                        }
+                        })
                     })
-                })
+                } else {
+                    // /ah history - open item type catalog GUI
+                    sender.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                        val materials = plugin.auctionManager.getDistinctMaterials()
+                        sender.server.scheduler.runTask(plugin, Runnable {
+                            openHistoryCatalogGUI(sender, materials)
+                        })
+                    })
+                }
             }
 
             "help" -> {
@@ -503,16 +509,11 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
         }
 
         if (args.size == 2 && args[0].lowercase() == "history") {
-            return listOf("list", "enchant").filter { it.startsWith(args[1].lowercase()) }
+            return listOf("list").filter { it.startsWith(args[1].lowercase()) }
         }
 
-        if (args.size == 3 && args[0].lowercase() == "history") {
-            val prev = args[1].lowercase()
-            return when (prev) {
-                "list" -> listOf("enchant").filter { it.startsWith(args[2].lowercase()) }
-                "enchant" -> listOf("list").filter { it.startsWith(args[2].lowercase()) }
-                else -> emptyList()
-            }
+        if (args.size == 3 && args[0].lowercase() == "history" && args[1].lowercase() == "list") {
+            return listOf("enchant").filter { it.startsWith(args[2].lowercase()) }
         }
 
         if (args.size == 2 && args[0].lowercase() == "cloud") {
@@ -568,7 +569,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
         player.sendMessage("§e/$label language §7- Change language settings")
         player.sendMessage("§e/$label balance §7${plugin.langManager.getMessage(player, "economy.help_balance")}")
         player.sendMessage("§e/$label pay <player> <amount> §7${plugin.langManager.getMessage(player, "economy.help_pay")}")
-        player.sendMessage("§e/$label history [list] [enchant] §7${plugin.langManager.getMessage(player, "history.help_history")}")
+        player.sendMessage("§e/$label history §7${plugin.langManager.getMessage(player, "history.help_history")}")
         player.sendMessage("§e/$label help §7${plugin.langManager.getMessage(player, "command.help_help")}")
         if (player.hasPermission("auction.admin")) {
             player.sendMessage("§e/$label eco <give|take|set> <player> <amount> §7${plugin.langManager.getMessage(player, "economy.help_eco")}")
@@ -626,12 +627,44 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
         player.sendMessage("§e━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     }
 
-    private fun openHistoryGUI(player: Player, item: ItemStack, history: List<com.hacklab.best_auction.managers.AuctionManager.HistoryItem>, isEnchant: Boolean) {
-        val title = plugin.langManager.getMessage(player, "history.gui_title")
-        val inventory = org.bukkit.Bukkit.createInventory(null, 54, "§6$title")
+    private fun openHistoryCatalogGUI(player: Player, materials: List<Pair<String, ItemStack?>>) {
+        val catalogTitle = plugin.langManager.getMessage(player, "history.gui_title")
+        val inventory = org.bukkit.Bukkit.createInventory(null, 54, "§6$catalogTitle")
+
+        val displayCount = minOf(materials.size, 45)
+        materials.take(displayCount).forEachIndexed { index, (materialName, sampleItem) ->
+            val displayItem = sampleItem?.clone() ?: ItemStack(Material.BARRIER)
+            val meta = displayItem.itemMeta!!
+            val readableName = materialName.replace("_", " ").lowercase()
+                .split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+            meta.setDisplayName("§e$readableName")
+            meta.lore = listOf(
+                "§7${plugin.langManager.getMessage(player, "ui.click_to_browse")}"
+            )
+            displayItem.itemMeta = meta
+            inventory.setItem(index, displayItem)
+        }
+
+        // Back button (slot 53)
+        val backItem = ItemStack(Material.ARROW)
+        val backMeta = backItem.itemMeta!!
+        backMeta.setDisplayName("§c" + plugin.langManager.getMessage(player, "ui.back"))
+        backItem.itemMeta = backMeta
+        inventory.setItem(53, backItem)
+
+        // Store catalog data for click handling
+        historyCatalogData[player.name] = materials.take(displayCount)
+
+        player.openInventory(inventory)
+    }
+
+    private fun openHistoryDetailGUI(player: Player, item: ItemStack, history: List<com.hacklab.best_auction.managers.AuctionManager.HistoryItem>, isEnchant: Boolean) {
+        val itemName = item.itemMeta?.displayName ?: item.type.name.replace("_", " ").lowercase()
+            .split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+        val detailTitle = "${plugin.langManager.getMessage(player, "history.gui_title")}: $itemName"
+        val inventory = org.bukkit.Bukkit.createInventory(null, 54, "§6$detailTitle")
         val economy = plugin.getEconomyProvider()
 
-        // Items in slots 0-44
         val displayCount = minOf(history.size, 45)
         history.take(displayCount).forEachIndexed { index, entry ->
             val displayItem = entry.itemStack?.clone() ?: ItemStack(Material.BARRIER)
@@ -669,14 +702,13 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
         filterItem.itemMeta = filterMeta
         inventory.setItem(49, filterItem)
 
-        // Back button (slot 53)
+        // Back button (slot 53) → back to catalog
         val backItem = ItemStack(Material.ARROW)
         val backMeta = backItem.itemMeta!!
         backMeta.setDisplayName("§c" + plugin.langManager.getMessage(player, "ui.back"))
         backItem.itemMeta = backMeta
         inventory.setItem(53, backItem)
 
-        // Store session for filter toggle
         historySessionData[player.name] = HistorySession(item, isEnchant)
 
         player.openInventory(inventory)
@@ -684,31 +716,64 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
 
     private data class HistorySession(val item: ItemStack, val isEnchant: Boolean)
     private val historySessionData = mutableMapOf<String, HistorySession>()
+    private val historyCatalogData = mutableMapOf<String, List<Pair<String, ItemStack?>>>()
 
-    fun handleHistoryClick(player: Player, slot: Int, plugin: Main) {
-        when (slot) {
-            49 -> {
-                // Toggle filter
-                val session = historySessionData[player.name] ?: return
-                val newEnchant = !session.isEnchant
-                player.closeInventory()
+    fun handleHistoryClick(player: Player, slot: Int, title: String, plugin: Main) {
+        val catalogTitle = plugin.langManager.getMessage(player, "history.gui_title")
+        val isCatalog = title == "§6$catalogTitle"
 
-                player.server.scheduler.runTaskAsynchronously(plugin, Runnable {
-                    val history = plugin.auctionManager.getItemHistory(
-                        materialType = session.item.type.name,
-                        matchEnchantments = newEnchant,
-                        referenceItem = if (newEnchant) session.item else null
-                    )
+        if (isCatalog) {
+            // Catalog GUI
+            when (slot) {
+                in 0..44 -> {
+                    val catalog = historyCatalogData[player.name] ?: return
+                    if (slot < catalog.size) {
+                        val (materialName, sampleItem) = catalog[slot]
+                        player.closeInventory()
 
-                    player.server.scheduler.runTask(plugin, Runnable {
-                        openHistoryGUI(player, session.item, history, newEnchant)
-                    })
-                })
+                        player.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                            val history = plugin.auctionManager.getItemHistory(materialName)
+                            player.server.scheduler.runTask(plugin, Runnable {
+                                openHistoryDetailGUI(player, sampleItem ?: ItemStack(Material.BARRIER), history, false)
+                            })
+                        })
+                    }
+                }
+                53 -> {
+                    player.closeInventory()
+                    AuctionUI.openMainUI(player, plugin)
+                }
             }
-            53 -> {
-                // Back
-                player.closeInventory()
-                AuctionUI.openMainUI(player, plugin)
+        } else {
+            // Detail GUI
+            when (slot) {
+                49 -> {
+                    // Toggle filter
+                    val session = historySessionData[player.name] ?: return
+                    val newEnchant = !session.isEnchant
+                    player.closeInventory()
+
+                    player.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                        val history = plugin.auctionManager.getItemHistory(
+                            materialType = session.item.type.name,
+                            matchEnchantments = newEnchant,
+                            referenceItem = if (newEnchant) session.item else null
+                        )
+                        player.server.scheduler.runTask(plugin, Runnable {
+                            openHistoryDetailGUI(player, session.item, history, newEnchant)
+                        })
+                    })
+                }
+                53 -> {
+                    // Back to catalog
+                    player.closeInventory()
+                    player.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                        val materials = plugin.auctionManager.getDistinctMaterials()
+                        player.server.scheduler.runTask(plugin, Runnable {
+                            openHistoryCatalogGUI(player, materials)
+                        })
+                    })
+                }
             }
         }
     }
