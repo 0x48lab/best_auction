@@ -44,6 +44,13 @@ class AuctionUI : Listener {
                 inventory.setItem(index, item)
             }
 
+            // Close button (slot 8, Row 1 right end)
+            val closeItem = ItemStack(Material.BARRIER)
+            val closeMeta = closeItem.itemMeta!!
+            closeMeta.setDisplayName("§c" + plugin.langManager.getMessage(player, "ui.close"))
+            closeItem.itemMeta = closeMeta
+            inventory.setItem(8, closeItem)
+
             // === Row 6 (slots 45-53): 操作メニュー（最下段） ===
             // Personal: slots 45-47
             val myListingsItem = ItemStack(Material.LECTERN)
@@ -398,6 +405,8 @@ class AuctionUI : Listener {
                     openCategoryUI(player, plugin, categories[slot])
                 }
             }
+            // Row 1: Close button
+            8 -> player.closeInventory()
             // Row 6: Personal
             45 -> openMyListingsUI(player, plugin)
             46 -> openMyBidsUI(player, plugin)
