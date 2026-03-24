@@ -349,6 +349,7 @@ class AuctionUI : Listener {
         val yourAuctionsTitle = plugin.langManager.getMessage(player, "ui.your_auctions")
         val myBidsTitle = plugin.langManager.getMessage(player, "ui.my_bids")
         val mailboxTitle = plugin.langManager.getMessage(player, "ui.mailbox")
+        val historyTitle = plugin.langManager.getMessage(player, "history.gui_title")
 
         // Check if title matches a category page
         val isCategoryPage = AuctionCategory.values()
@@ -360,6 +361,7 @@ class AuctionUI : Listener {
                          title.contains(yourAuctionsTitle) ||
                          title.contains(myBidsTitle) ||
                          title.contains(mailboxTitle) ||
+                         title.contains(historyTitle) ||
                          isCategoryPage
 
         if (!isAuctionUI) return
@@ -369,6 +371,7 @@ class AuctionUI : Listener {
         val clickedItem = event.currentItem ?: return
 
         when {
+            title.contains(historyTitle) -> plugin.auctionCommand.handleHistoryClick(player, event.rawSlot, plugin)
             title.contains(auctionHouseTitle) -> handleMainMenuClick(player, event.rawSlot, clickedItem, plugin, event.isRightClick)
             isCategoryPage -> handleSubPageClick(player, event.rawSlot, clickedItem, plugin, event.isRightClick)
             title.startsWith(SEARCH_TITLE) || title.contains(searchResultsTitle) -> handleSubPageClick(player, event.rawSlot, clickedItem, plugin, event.isRightClick)

@@ -82,6 +82,7 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
                     it[AuctionItems.buyoutPrice] = buyoutPrice
                     it[AuctionItems.currentPrice] = startPrice
                     it[AuctionItems.category] = category.name
+                    it[AuctionItems.materialType] = item.type.name
                     it[AuctionItems.listingFee] = fee
                     it[AuctionItems.createdAt] = createdAt
                     it[AuctionItems.expiresAt] = expiresAt
@@ -644,6 +645,64 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
         }
     }
 
+    data class HistoryItem(
+        val id: Int,
+        val sellerName: String,
+        val startPrice: Long,
+        val finalPrice: Long,
+        val isSold: Boolean,
+        val isActive: Boolean,
+        val createdAt: LocalDateTime,
+        val materialType: String,
+        val itemStack: ItemStack?
+    )
+
+    fun getItemHistory(materialType: String, matchEnchantments: Boolean = false, referenceItem: ItemStack? = null): List<HistoryItem> {
+        return transaction {
+            var query = AuctionItems.select { AuctionItems.materialType eq materialType }
+
+            // Also check legacy data where materialType might be empty
+            if (materialType.isNotEmpty()) {
+                query = AuctionItems.select {
+                    (AuctionItems.materialType eq materialType) or
+                    (AuctionItems.materialType eq "")
+                }
+            }
+
+            query.orderBy(AuctionItems.createdAt to SortOrder.DESC)
+                .mapNotNull { row ->
+                    val item = ItemUtils.deserializeItemStack(row[AuctionItems.itemData])
+
+                    // For legacy data without materialType, check material match
+                    val storedMaterialType = row[AuctionItems.materialType]
+                    if (storedMaterialType.isEmpty() && item != null && item.type.name != materialType) {
+                        return@mapNotNull null
+                    }
+
+                    // Enchantment filter
+                    if (matchEnchantments && referenceItem != null && item != null) {
+                        val refEnchants = referenceItem.enchantments
+                        val itemEnchants = item.enchantments
+                        if (refEnchants != itemEnchants) {
+                            return@mapNotNull null
+                        }
+                    }
+
+                    HistoryItem(
+                        id = row[AuctionItems.id].value,
+                        sellerName = row[AuctionItems.sellerName],
+                        startPrice = row[AuctionItems.startPrice],
+                        finalPrice = row[AuctionItems.currentPrice],
+                        isSold = row[AuctionItems.isSold],
+                        isActive = row[AuctionItems.isActive],
+                        createdAt = row[AuctionItems.createdAt],
+                        materialType = materialType,
+                        itemStack = item
+                    )
+                }
+        }
+    }
+
     // Test data generation method
     fun createAuctionItem(
         sellerUuid: UUID,
@@ -666,6 +725,7 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
                     it[AuctionItems.buyoutPrice] = buyoutPrice
                     it[AuctionItems.currentPrice] = currentPrice
                     it[AuctionItems.category] = category
+                    it[AuctionItems.materialType] = itemStack.type.name
                     it[AuctionItems.listingFee] = 0L // No fee for test data
                     it[AuctionItems.expiresAt] = expiresAt
                     it[AuctionItems.quantity] = itemStack.amount

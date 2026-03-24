@@ -34,6 +34,7 @@ class Main : JavaPlugin() {
     lateinit var cloudEventManager: CloudEventManager
     lateinit var bidHandler: BidHandler
     lateinit var searchHandler: SearchHandler
+    lateinit var auctionCommand: AuctionCommand
     private lateinit var databaseManager: DatabaseManager
     lateinit var langManager: LangManager
 
@@ -65,7 +66,8 @@ class Main : JavaPlugin() {
         bidHandler = BidHandler(this)
         searchHandler = SearchHandler(this)
 
-        getCommand("auction")?.setExecutor(AuctionCommand(this))
+        auctionCommand = AuctionCommand(this)
+        getCommand("auction")?.setExecutor(auctionCommand)
 
         server.pluginManager.registerEvents(AuctionUI(), this)
         server.pluginManager.registerEvents(bidHandler, this)

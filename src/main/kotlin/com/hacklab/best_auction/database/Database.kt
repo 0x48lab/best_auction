@@ -17,6 +17,7 @@ class DatabaseManager(private val dataFolder: File) {
         
         transaction {
             SchemaUtils.create(AuctionItems, Bids, MailBox, AuctionSettings, PlayerLanguageSettings, CloudSyncStatus, PlayerBalances)
+            SchemaUtils.createMissingTablesAndColumns(AuctionItems)
         }
     }
 }

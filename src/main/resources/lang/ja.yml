@@ -170,6 +170,27 @@ category:
   enchantments: "エンチャント"
   others: "その他"
 
+# History (取引履歴)
+history:
+  header: "=== 取引履歴: {0} ==="
+  filter_material: "フィルタ: 同じアイテム種類"
+  filter_enchant: "フィルタ: 同じエンチャント"
+  no_results: "このアイテムの取引履歴はありません。"
+  no_item_in_hand: "取引履歴を調べるアイテムを手に持ってください！"
+  entry_sold: "#{0} | {1} | 出品: {2} | 落札: {3} | 出品者: {4}"
+  entry_expired: "#{0} | {1} | 出品: {2} | 期限切れ | 出品者: {3}"
+  entry_cancelled: "#{0} | {1} | 出品: {2} | キャンセル | 出品者: {3}"
+  entry_active: "#{0} | {1} | 出品: {2} | 出品中 | 出品者: {3}"
+  status_sold: "落札済み"
+  status_expired: "期限切れ"
+  status_cancelled: "キャンセル"
+  status_active: "出品中"
+  click_to_toggle_filter: "クリックでフィルタを切り替え"
+  gui_title: "取引履歴"
+  listed_price: "出品価格: {0}"
+  sold_price: "落札価格: {0}"
+  help_history: "- 手に持っているアイテムの取引履歴を表示"
+
 # General (一般)
 general:
   enabled: "Best Auction プラグインが有効になりました！"

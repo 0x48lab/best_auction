@@ -171,6 +171,27 @@ category:
   enchantments: "Enchantments"
   others: "Others"
 
+# History
+history:
+  header: "=== Trade History: {0} ==="
+  filter_material: "Filter: Same item type"
+  filter_enchant: "Filter: Same enchantments"
+  no_results: "No trade history found for this item."
+  no_item_in_hand: "Hold an item to check its trade history!"
+  entry_sold: "#{0} | {1} | Listed: {2} | Sold: {3} | by {4}"
+  entry_expired: "#{0} | {1} | Listed: {2} | Expired | by {3}"
+  entry_cancelled: "#{0} | {1} | Listed: {2} | Cancelled | by {3}"
+  entry_active: "#{0} | {1} | Listed: {2} | Active | by {3}"
+  status_sold: "Sold"
+  status_expired: "Expired"
+  status_cancelled: "Cancelled"
+  status_active: "On Sale"
+  click_to_toggle_filter: "Click to toggle filter"
+  gui_title: "Trade History"
+  listed_price: "Listed: {0}"
+  sold_price: "Sold: {0}"
+  help_history: "- Check trade history of held item"
+
 # General
 general:
   enabled: "Best Auction plugin enabled!"
