@@ -627,6 +627,10 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
         player.sendMessage("§e━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     }
 
+    fun openHistoryCatalogFromUI(player: Player, materials: List<Pair<String, ItemStack?>>) {
+        openHistoryCatalogGUI(player, materials)
+    }
+
     private fun openHistoryCatalogGUI(player: Player, materials: List<Pair<String, ItemStack?>>) {
         val catalogTitle = plugin.langManager.getMessage(player, "history.gui_title")
         val inventory = org.bukkit.Bukkit.createInventory(null, 54, "§6$catalogTitle")

@@ -67,6 +67,14 @@ class AuctionUI : Listener {
             mailItem.itemMeta = mailMeta
             inventory.setItem(47, mailItem)
 
+            // History: slot 49
+            val historyItem = ItemStack(Material.CLOCK)
+            val historyMeta = historyItem.itemMeta!!
+            historyMeta.setDisplayName("§e" + plugin.langManager.getMessage(player, "history.gui_title"))
+            historyMeta.lore = listOf("§7" + plugin.langManager.getMessage(player, "history.help_history"))
+            historyItem.itemMeta = historyMeta
+            inventory.setItem(49, historyItem)
+
             // Utility: slots 52-53
             val searchItem = ItemStack(Material.SPYGLASS)
             val searchMeta = searchItem.itemMeta!!
@@ -396,6 +404,16 @@ class AuctionUI : Listener {
             47 -> {
                 player.closeInventory()
                 plugin.mailManager.openMailBox(player)
+            }
+            // Row 6: History
+            49 -> {
+                player.closeInventory()
+                player.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                    val materials = plugin.auctionManager.getDistinctMaterials()
+                    player.server.scheduler.runTask(plugin, Runnable {
+                        plugin.auctionCommand.openHistoryCatalogFromUI(player, materials)
+                    })
+                })
             }
             // Row 6: Utility
             52 -> {
