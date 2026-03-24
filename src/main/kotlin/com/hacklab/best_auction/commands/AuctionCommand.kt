@@ -566,7 +566,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
         player.sendMessage("§e/$label search <name> §7${plugin.langManager.getMessage(player, "command.help_search")}")
         player.sendMessage("§e/$label mail §7${plugin.langManager.getMessage(player, "command.help_mail")}")
         player.sendMessage("§e/$label confirm §7${plugin.langManager.getMessage(player, "command.help_confirm")}")
-        player.sendMessage("§e/$label language §7- Change language settings")
+        player.sendMessage("§e/$label language §7${plugin.langManager.getMessage(player, "command.help_language")}")
         player.sendMessage("§e/$label balance §7${plugin.langManager.getMessage(player, "economy.help_balance")}")
         player.sendMessage("§e/$label pay <player> <amount> §7${plugin.langManager.getMessage(player, "economy.help_pay")}")
         player.sendMessage("§e/$label history §7${plugin.langManager.getMessage(player, "history.help_history")}")
@@ -621,7 +621,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
                 }
             }
             if (history.size > displayCount) {
-                player.sendMessage("§7... and ${history.size - displayCount} more")
+                player.sendMessage("§7${plugin.langManager.getMessage(player, "history.more_entries", "${history.size - displayCount}")}")
             }
         }
         player.sendMessage("§e━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")

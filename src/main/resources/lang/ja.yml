@@ -17,6 +17,7 @@ command:
   help_mail: "- メールボックスを開く"
   help_confirm: "- キャンセルや即決を確認実行"
   help_help: "- このヘルプを表示"
+  help_language: "- 言語設定を変更"
 
 # Auction System (オークションシステム)
 auction:
@@ -189,6 +190,7 @@ history:
   gui_title: "取引履歴"
   listed_price: "出品価格: {0}"
   sold_price: "落札価格: {0}"
+  more_entries: "... 他 {0} 件"
   help_history: "- 手に持っているアイテムの取引履歴を表示"
 
 # General (一般)
