@@ -58,19 +58,19 @@ class MailManager(private val plugin: Main) {
             }.singleOrNull()
 
             if (mailItem == null) {
-                player.sendMessage("§cMail item not found!")
+                player.sendMessage("§c${plugin.langManager.getMessage(player, "mail.mail_not_found")}")
                 return@transaction false
             }
 
             val item = ItemUtils.deserializeItemStack(mailItem[MailBox.itemData])
             if (item == null) {
-                player.sendMessage("§cFailed to restore item!")
+                player.sendMessage("§c${plugin.langManager.getMessage(player, "mail.mail_restore_failed")}")
                 return@transaction false
             }
 
             val leftover = player.inventory.addItem(item)
             if (leftover.isNotEmpty()) {
-                player.sendMessage("§cInventory full! Clear some space and try again.")
+                player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.inventory_full")}")
                 return@transaction false
             }
 
@@ -78,7 +78,7 @@ class MailManager(private val plugin: Main) {
                 it[isCollected] = true
             }
 
-            player.sendMessage("§aItem collected!")
+            player.sendMessage("§a${plugin.langManager.getMessage(player, "mail.mail_collected")}")
             true
         }
     }
@@ -93,7 +93,7 @@ class MailManager(private val plugin: Main) {
             val emptyItem = ItemStack(Material.PAPER)
             val emptyMeta = emptyItem.itemMeta!!
             emptyMeta.setDisplayName("§7${plugin.langManager.getMessage(player, "mail.no_mail")}")
-            emptyMeta.lore = listOf("§7Your mailbox is currently empty.")
+            emptyMeta.lore = listOf("§7${plugin.langManager.getMessage(player, "mail.mailbox_empty")}")
             emptyItem.itemMeta = emptyMeta
             inventory.setItem(22, emptyItem) // Center slot
         } else {
@@ -160,16 +160,11 @@ class MailManager(private val plugin: Main) {
             // Back to main auction GUI
             return true // Let caller handle this
         }
-        
-        if (clickedItem.type == Material.PAPER) {
-            // Empty mailbox indicator - do nothing
-            return false
-        }
-        
+
         val meta = clickedItem.itemMeta ?: return false
         val lore = meta.lore ?: return false
-        
-        // Extract mail ID from lore
+
+        // Extract mail ID from lore — items without ID are non-interactive (e.g. empty mailbox indicator)
         val idLine = lore.find { it.startsWith("§8ID: ") }
         val mailId = idLine?.replace("§8ID: ", "")?.toIntOrNull() ?: return false
         

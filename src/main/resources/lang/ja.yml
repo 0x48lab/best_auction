@@ -63,6 +63,9 @@ auction:
   cannot_auction_air: "空気は出品できません！"
   items_individual_or_full_stack: "アイテムは1個または最大スタック数でのみ出品できます！"
   enchanted_items_full_durability: "エンチャントされたアイテムは耐久値が満タンである必要があります！"
+  auction_won_mail: "オークションで落札しました！"
+  auction_expired_notification: "オークションが期限切れになりました。アイテムをメールボックスに送信しました。"
+  bid_refunded: "入札していたオークションが終了しました。入札額 {0} が返金されました。"
 
 # Mail System (メールシステム)
 mail:
@@ -79,6 +82,8 @@ mail:
   mail_outbid: "上回る入札がありました - 払い戻し"
   mail_sold: "あなたのアイテムが売れました"
   mail_cancelled: "オークションキャンセル - アイテム返却"
+  mailbox_empty: "メールボックスは空です。"
+  mail_restore_failed: "アイテムの復元に失敗しました！"
 
 # UI (ユーザーインターフェース)
 ui:
@@ -208,6 +213,8 @@ general:
   player_not_found: "プレイヤーが見つかりません！"
   permission_denied: "この操作を行う権限がありません！"
   feature_disabled: "この機能は現在無効になっています！"
+  auction_disabled: "オークション機能は無効になっています。"
+  economy_disabled: "エコノミー機能は無効になっています。"
   unknown_error: "不明なエラーが発生しました！"
   no_pending_confirmation: "実行待ちの確認はありません。"
   debug_commands_disabled: "デバッグコマンドは無効です。設定で有効にしてください: debug.enable_debug_commands"

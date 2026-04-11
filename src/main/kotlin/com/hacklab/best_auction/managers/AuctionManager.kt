@@ -72,6 +72,12 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
             plugin.logger.info("Item has enchantments: ${item.itemMeta?.enchants?.keys?.map { it.key }}")
         }
         
+        // Withdraw fee BEFORE inserting into database
+        if (!economy.withdrawPlayer(player, fee.toDouble())) {
+            player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.listing_fee_failed")}")
+            return false
+        }
+
         return transaction {
             try {
                 val auctionId = AuctionItems.insert {
@@ -88,35 +94,32 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
                     it[AuctionItems.expiresAt] = expiresAt
                     it[AuctionItems.quantity] = item.amount
                 } get AuctionItems.id
-                
-                if (economy.withdrawPlayer(player, fee.toDouble())) {
-                    player.inventory.setItemInMainHand(null)
-                    player.sendMessage("§a${plugin.langManager.getMessage(player, "auction.item_listed", "${auctionId.value}")}")
-                    player.sendMessage("§7${plugin.langManager.getMessage(player, "auction.listing_fee", "${ItemUtils.formatPriceWithCurrency(fee, economy, plugin)}")}")
-                    player.sendMessage("§7${plugin.langManager.getMessage(player, "auction.expires_at", ItemUtils.formatDate(expiresAt, plugin))}")
-                    
-                    // Send cloud event
-                    val eventData = AuctionEventData.createItemListedEvent(
-                        serverId = plugin.config.getString("cloud.server_id", "default-server")!!,
-                        auctionId = auctionId.value,
-                        sellerUuid = player.uniqueId.toString(),
-                        sellerName = player.name,
-                        itemName = processedItem.itemMeta?.displayName ?: processedItem.type.name,
-                        itemType = processedItem.type.name,
-                        quantity = processedItem.amount,
-                        startPrice = startPrice,
-                        buyoutPrice = buyoutPrice,
-                        createdAt = createdAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
-                        expiresAt = expiresAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
-                    )
-                    cloudEventManager.sendEvent(eventData)
-                    
-                    true
-                } else {
-                    player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.listing_fee_failed")}")
-                    false
-                }
+
+                player.inventory.setItemInMainHand(null)
+                player.sendMessage("§a${plugin.langManager.getMessage(player, "auction.item_listed", "${auctionId.value}")}")
+                player.sendMessage("§7${plugin.langManager.getMessage(player, "auction.listing_fee", "${ItemUtils.formatPriceWithCurrency(fee, economy, plugin)}")}")
+                player.sendMessage("§7${plugin.langManager.getMessage(player, "auction.expires_at", ItemUtils.formatDate(expiresAt, plugin))}")
+
+                // Send cloud event
+                val eventData = AuctionEventData.createItemListedEvent(
+                    serverId = plugin.config.getString("cloud.server_id", "default-server")!!,
+                    auctionId = auctionId.value,
+                    sellerUuid = player.uniqueId.toString(),
+                    sellerName = player.name,
+                    itemName = processedItem.itemMeta?.displayName ?: processedItem.type.name,
+                    itemType = processedItem.type.name,
+                    quantity = processedItem.amount,
+                    startPrice = startPrice,
+                    buyoutPrice = buyoutPrice,
+                    createdAt = createdAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+                    expiresAt = expiresAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                )
+                cloudEventManager.sendEvent(eventData)
+
+                true
             } catch (e: Exception) {
+                // DB insert failed — refund the fee
+                economy.depositPlayer(player, fee.toDouble())
                 plugin.logger.warning("Failed to list item: ${e.message}")
                 player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.listing_failed")}")
                 false
@@ -155,7 +158,11 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
             val isBuyout = buyoutPrice != null && bidAmount >= buyoutPrice
             
             if (isBuyout) {
-                completeSale(itemId, player.uniqueId, player.name, buyoutPrice!!)
+                if (!economy.withdrawPlayer(player, buyoutPrice!!.toDouble())) {
+                    player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.withdraw_failed")}")
+                    return@transaction false
+                }
+                completeSale(itemId, player.uniqueId, player.name, buyoutPrice)
                 player.sendMessage("§a${plugin.langManager.getMessage(player, "auction.buyout_success")}")
                 
                 // Send cloud event for buyout (treated as ITEM_SOLD)
@@ -348,13 +355,17 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
             val item = ItemUtils.deserializeItemStack(auctionItem[AuctionItems.itemData])
             
             if (item != null) {
-                plugin.mailManager.sendMail(buyerUuid, buyerName, item, "Auction purchase")
-                
+                plugin.mailManager.sendMail(buyerUuid, buyerName, item, plugin.langManager.getMessage("auction.auction_won_mail"))
+
+                val taxRate = plugin.config.getDouble("auction.tax_rate", 0.03)
+                val tax = (price * taxRate).toLong()
+                val sellerPayout = price - tax
+
                 val seller = plugin.server.getOfflinePlayer(sellerUuid)
-                economy.depositPlayer(seller, price.toDouble())
-                
+                economy.depositPlayer(seller, sellerPayout.toDouble())
+
                 if (seller.isOnline) {
-                    seller.player?.sendMessage("§a${plugin.langManager.getMessage(seller.player!!, "auction.item_sold", "${ItemUtils.formatPriceWithCurrency(price, economy, plugin)}")}")
+                    seller.player?.sendMessage("§a${plugin.langManager.getMessage(seller.player!!, "auction.item_sold", "${ItemUtils.formatPriceWithCurrency(sellerPayout, economy, plugin)}")}")
                 }
             }
             
@@ -451,9 +462,9 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
                     it[AuctionItems.isActive] = false
                 }
                 
-                // Delete all bids (if any)
-                // Note: We don't delete bids here as refunds are already processed above
-                
+                // Delete all bids after refunds are processed
+                Bids.deleteWhere { Bids.auctionItem eq auctionId }
+
                 player.sendMessage(plugin.langManager.getMessage(player, "auction.auction_cancelled"))
                 plugin.logger.info("Successfully cancelled auction ID: $auctionId for player ${player.name}")
                 

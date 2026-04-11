@@ -18,9 +18,36 @@ import kotlin.random.Random
 
 class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
 
+    /** オークションモジュールが必要なコマンドかチェックし、無効なら通知して true を返す */
+    private fun requireAuction(sender: CommandSender): Boolean {
+        if (!plugin.isAuctionEnabled) {
+            if (sender is Player) {
+                plugin.langManager.sendErrorMessage(sender, "general.auction_disabled")
+            } else {
+                sender.sendMessage(plugin.langManager.getMessage("general.auction_disabled"))
+            }
+            return true
+        }
+        return false
+    }
+
+    /** エコノミーモジュールが必要なコマンドかチェックし、無効なら通知して true を返す */
+    private fun requireEconomy(sender: CommandSender): Boolean {
+        if (!plugin.isEconomyEnabled) {
+            if (sender is Player) {
+                plugin.langManager.sendErrorMessage(sender, "general.economy_disabled")
+            } else {
+                sender.sendMessage(plugin.langManager.getMessage("general.economy_disabled"))
+            }
+            return true
+        }
+        return false
+    }
+
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
         when (args.getOrNull(0)?.lowercase()) {
             "sell", "list" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -46,16 +73,35 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
                 plugin.auctionManager.listItem(sender, price, buyoutPrice)
             }
             
-            "gui", "open", null -> {
+            "gui", "open" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
                 }
-                
+
                 AuctionUI.openMainUI(sender, plugin)
             }
-            
+
+            null -> {
+                // /ah with no args: open auction GUI if enabled, otherwise show help
+                if (plugin.isAuctionEnabled) {
+                    if (sender !is Player) {
+                        sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
+                        return true
+                    }
+                    AuctionUI.openMainUI(sender, plugin)
+                } else {
+                    if (sender is Player) {
+                        sendHelpMessage(sender, label)
+                    } else {
+                        sendHelpMessageConsole(sender, label)
+                    }
+                }
+            }
+
             "bid" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -78,6 +124,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "cancel" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -98,6 +145,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "mail", "mailbox" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -116,6 +164,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "search" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -140,15 +189,17 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "confirm" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
                 }
-                
+
                 plugin.bidHandler.handleConfirmCommand(sender)
             }
             
             "cloud" -> {
+                if (requireAuction(sender)) return true
                 if (!sender.hasPermission("auction.admin")) {
                     if (sender is Player) {
                         sender.sendMessage(plugin.langManager.getMessage("command.no_permission"))
@@ -238,6 +289,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "testdata" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -259,6 +311,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "balance", "bal", "money" -> {
+                if (requireEconomy(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -286,6 +339,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
 
             "pay", "send" -> {
+                if (requireEconomy(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -337,6 +391,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
 
             "eco", "economy" -> {
+                if (requireEconomy(sender)) return true
                 if (!sender.hasPermission("auction.admin")) {
                     if (sender is Player) {
                         plugin.langManager.sendErrorMessage(sender, "command.no_permission")
@@ -438,6 +493,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
 
             "history" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -497,11 +553,25 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
 
     override fun onTabComplete(sender: CommandSender, command: Command, alias: String, args: Array<out String>): List<String>? {
         if (args.size == 1) {
-            val commands = mutableListOf("sell", "bid", "cancel", "search", "mail", "language", "confirm", "help", "balance", "pay", "history")
+            val commands = mutableListOf<String>()
+            // オークション系コマンド
+            if (plugin.isAuctionEnabled) {
+                commands.addAll(listOf("sell", "bid", "cancel", "search", "mail", "confirm", "history"))
+            }
+            // エコノミー系コマンド
+            if (plugin.isEconomyEnabled) {
+                commands.addAll(listOf("balance", "pay"))
+            }
+            // 共通コマンド
+            commands.addAll(listOf("language", "help"))
             if (sender.hasPermission("auction.admin")) {
-                commands.add("cloud")
-                commands.add("eco")
-                if (plugin.config.getBoolean("debug.enable_debug_commands", false)) {
+                if (plugin.isAuctionEnabled) {
+                    commands.add("cloud")
+                }
+                if (plugin.isEconomyEnabled) {
+                    commands.add("eco")
+                }
+                if (plugin.config.getBoolean("debug.enable_debug_commands", false) && plugin.isAuctionEnabled) {
                     commands.add("testdata")
                 }
             }

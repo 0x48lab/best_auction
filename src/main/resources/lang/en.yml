@@ -63,6 +63,9 @@ auction:
   cannot_auction_air: "Cannot auction air!"
   items_individual_or_full_stack: "Items must be sold individually or in full stacks only!"
   enchanted_items_full_durability: "Enchanted items must be at full durability!"
+  auction_won_mail: "You won the auction!"
+  auction_expired_notification: "Your auction has expired and the item was sent to your mailbox."
+  bid_refunded: "An auction you bid on has expired. Your bid of {0} has been refunded."
 
 # Mail System
 mail:
@@ -79,6 +82,8 @@ mail:
   mail_outbid: "You were outbid - refund"
   mail_sold: "Your item was sold"
   mail_cancelled: "Auction cancelled - item returned"
+  mailbox_empty: "Your mailbox is currently empty."
+  mail_restore_failed: "Failed to restore item!"
 
 # UI
 ui:
@@ -209,6 +214,8 @@ general:
   player_not_found: "Player not found!"
   permission_denied: "You don't have permission to do this!"
   feature_disabled: "This feature is currently disabled!"
+  auction_disabled: "The auction module is disabled."
+  economy_disabled: "The economy module is disabled."
   unknown_error: "An unknown error occurred!"
   no_pending_confirmation: "No pending confirmation to execute."
   debug_commands_disabled: "Debug commands are disabled. Enable in config: debug.enable_debug_commands"

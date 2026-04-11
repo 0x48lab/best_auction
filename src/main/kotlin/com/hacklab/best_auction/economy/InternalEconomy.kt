@@ -13,11 +13,14 @@ import java.util.*
 
 /**
  * 内蔵経済システム
- * SQLiteに残高を保存して管理する
+ * SQLiteまたはMySQL（Velocity対応）に残高を保存して管理する
  */
 class InternalEconomy(private val plugin: Main) : EconomyProvider {
 
     override val name: String = "BestAuction Internal Economy"
+
+    /** 経済用DBを取得（DatabaseManager経由） */
+    private val db get() = plugin.getDatabaseManager().economyDb
 
     private val currencyName: String
         get() = plugin.config.getString("currency.fallback_currency", "gil") ?: "gil"
@@ -41,13 +44,13 @@ class InternalEconomy(private val plugin: Main) : EconomyProvider {
     }
 
     override fun hasAccount(player: Player): Boolean {
-        return transaction {
+        return transaction(db) {
             PlayerBalances.select { PlayerBalances.playerUuid eq player.uniqueId.toString() }.count() > 0
         }
     }
 
     override fun hasAccount(player: OfflinePlayer): Boolean {
-        return transaction {
+        return transaction(db) {
             PlayerBalances.select { PlayerBalances.playerUuid eq player.uniqueId.toString() }.count() > 0
         }
     }
@@ -60,22 +63,19 @@ class InternalEconomy(private val plugin: Main) : EconomyProvider {
         val uuid = player.uniqueId.toString()
         val amountLong = amount.toLong()
 
-        return transaction {
+        return transaction(db) {
             ensureAccount(player)
 
-            val currentBalance = PlayerBalances.select { PlayerBalances.playerUuid eq uuid }
-                .map { it[PlayerBalances.balance] }
-                .firstOrNull() ?: 0L
-
-            if (currentBalance < amountLong) {
-                return@transaction false
-            }
-
-            PlayerBalances.update({ PlayerBalances.playerUuid eq uuid }) {
-                it[balance] = currentBalance - amountLong
+            // 楽観的ロック: WHERE balance >= amount で残高不足時は更新0行
+            val updated = PlayerBalances.update({
+                (PlayerBalances.playerUuid eq uuid) and (PlayerBalances.balance greaterEq amountLong)
+            }) {
+                with(SqlExpressionBuilder) {
+                    it[balance] = balance - amountLong
+                }
                 it[updatedAt] = LocalDateTime.now()
             }
-            true
+            updated > 0
         }
     }
 
@@ -87,15 +87,13 @@ class InternalEconomy(private val plugin: Main) : EconomyProvider {
         val uuid = player.uniqueId.toString()
         val amountLong = amount.toLong()
 
-        return transaction {
+        return transaction(db) {
             ensureAccount(player)
 
-            val currentBalance = PlayerBalances.select { PlayerBalances.playerUuid eq uuid }
-                .map { it[PlayerBalances.balance] }
-                .firstOrNull() ?: 0L
-
             PlayerBalances.update({ PlayerBalances.playerUuid eq uuid }) {
-                it[balance] = currentBalance + amountLong
+                with(SqlExpressionBuilder) {
+                    it[balance] = balance + amountLong
+                }
                 it[updatedAt] = LocalDateTime.now()
             }
             true
@@ -109,7 +107,7 @@ class InternalEconomy(private val plugin: Main) : EconomyProvider {
     override fun getBalance(player: OfflinePlayer): Double {
         val uuid = player.uniqueId.toString()
 
-        return transaction {
+        return transaction(db) {
             ensureAccount(player)
 
             PlayerBalances.select { PlayerBalances.playerUuid eq uuid }
@@ -124,7 +122,7 @@ class InternalEconomy(private val plugin: Main) : EconomyProvider {
     fun setBalance(player: OfflinePlayer, amount: Long): Boolean {
         val uuid = player.uniqueId.toString()
 
-        return transaction {
+        return transaction(db) {
             ensureAccount(player)
 
             PlayerBalances.update({ PlayerBalances.playerUuid eq uuid }) {

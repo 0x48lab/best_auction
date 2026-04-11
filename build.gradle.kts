@@ -29,6 +29,8 @@ dependencies {
     implementation("org.jetbrains.exposed:exposed-jdbc:0.44.1")
     implementation("org.jetbrains.exposed:exposed-java-time:0.44.1")
     implementation("org.xerial:sqlite-jdbc:3.44.1.0")
+    implementation("com.mysql:mysql-connector-j:8.3.0")
+    implementation("com.zaxxer:HikariCP:5.1.0")
 }
 
 tasks {
