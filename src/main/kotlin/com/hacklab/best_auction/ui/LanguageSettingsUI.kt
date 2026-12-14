@@ -1,5 +1,9 @@
 package com.hacklab.best_auction.ui
 
+import com.hacklab.best_auction.utils.createLegacyInventory
+import com.hacklab.best_auction.utils.legacyDisplayName
+import com.hacklab.best_auction.utils.legacyLore
+import com.hacklab.best_auction.utils.legacyTitle
 import com.hacklab.best_auction.Main
 import org.bukkit.Bukkit
 import org.bukkit.Material
@@ -17,7 +21,7 @@ class LanguageSettingsUI : Listener {
         private const val GUI_SIZE = 27
         
         fun openLanguageSettings(player: Player, plugin: Main) {
-            val inventory = Bukkit.createInventory(player, GUI_SIZE, plugin.langManager.getMessage(player, "ui.language_settings"))
+            val inventory = createLegacyInventory(player, GUI_SIZE, plugin.langManager.getMessage(player, "ui.language_settings"))
             
             val currentLang = plugin.langManager.getPlayerLanguageSetting(player)
             
@@ -51,7 +55,7 @@ class LanguageSettingsUI : Listener {
             // Back button
             val backItem = ItemStack(Material.ARROW)
             val backMeta = backItem.itemMeta
-            backMeta?.setDisplayName("§a" + plugin.langManager.getMessage(player, "ui.back"))
+            backMeta?.legacyDisplayName = "§a" + plugin.langManager.getMessage(player, "ui.back")
             backItem.itemMeta = backMeta
             inventory.setItem(22, backItem)
             
@@ -63,7 +67,7 @@ class LanguageSettingsUI : Listener {
             val meta = item.itemMeta
             
             val displayName = if (isSelected) "§a§l$name §7(Selected)" else "§f$name"
-            meta?.setDisplayName(displayName)
+            meta?.legacyDisplayName = displayName
             
             val lore = mutableListOf<String>()
             lore.add("§7$description")
@@ -73,7 +77,7 @@ class LanguageSettingsUI : Listener {
             } else {
                 lore.add("§eClick to select")
             }
-            meta?.lore = lore
+            meta?.legacyLore = lore
             
             item.itemMeta = meta
             return item
@@ -86,7 +90,7 @@ class LanguageSettingsUI : Listener {
         val inventory = event.inventory
         val plugin = Main.instance
         
-        if (event.view.title != plugin.langManager.getMessage(player, "ui.language_settings")) {
+        if (event.view.legacyTitle != plugin.langManager.getMessage(player, "ui.language_settings")) {
             return
         }
         

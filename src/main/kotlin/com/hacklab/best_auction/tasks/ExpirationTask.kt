@@ -32,6 +32,28 @@ class ExpirationTask(private val plugin: Main) : BukkitRunnable() {
 
                 val item = ItemUtils.deserializeItemStack(itemData)
                 if (item == null) {
+                    plugin.logger.severe("[EXPIRATION] Failed to deserialize item for auction $itemId " +
+                        "(seller: $sellerName / $sellerUuid). Item data may be corrupted. " +
+                        "Refunding all bidders and marking as inactive.")
+
+                    // 全入札者に返金
+                    val bidsToRefund = Bids.select { Bids.auctionItem eq itemId }.toList()
+                    bidsToRefund.forEach { bid ->
+                        val bidderUuid = UUID.fromString(bid[Bids.bidderUuid])
+                        val bidAmount = bid[Bids.bidAmount]
+                        val bidder = plugin.server.getOfflinePlayer(bidderUuid)
+                        if (economy.hasAccount(bidder)) {
+                            economy.depositPlayer(bidder, bidAmount.toDouble())
+                        }
+                        val onlineBidder = plugin.server.getPlayer(bidderUuid)
+                        onlineBidder?.sendMessage("§c${plugin.langManager.getMessage(onlineBidder, "auction.sale_item_lost")}")
+                    }
+                    Bids.deleteWhere { Bids.auctionItem eq itemId }
+
+                    // 出品者にも通知
+                    val onlineSeller = plugin.server.getPlayer(sellerUuid)
+                    onlineSeller?.sendMessage("§c${plugin.langManager.getMessage(onlineSeller, "auction.sale_item_lost_seller")}")
+
                     AuctionItems.update({ AuctionItems.id eq itemId }) {
                         it[AuctionItems.isActive] = false
                     }

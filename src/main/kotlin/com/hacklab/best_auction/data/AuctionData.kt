@@ -93,45 +93,63 @@ enum class AuctionCategory(val displayName: String, val material: org.bukkit.Mat
 
         fun fromItemStack(itemStack: ItemStack, plugin: com.hacklab.best_auction.Main): AuctionCategory {
             val material = itemStack.type
-            val materialName = material.name
+            val enchanted = material == org.bukkit.Material.ENCHANTED_BOOK || itemStack.itemMeta?.hasEnchants() == true
+            return classify(material.name, enchanted = enchanted, edible = material.isEdible, block = material.isBlock)
+        }
 
-            // 1. Highest priority: Enchantment check (enchanted items go to ENCHANTMENTS)
-            if (material == org.bukkit.Material.ENCHANTED_BOOK) {
-                return ENCHANTMENTS
-            }
-            if (itemStack.itemMeta?.hasEnchants() == true) {
-                return ENCHANTMENTS
-            }
+        // ===== 分類ルール（Material の名前で判定。サーバーなしでテストできるよう純粋関数にしている） =====
 
-            // 2. Food
-            if (material.isEdible) {
-                return FOOD
-            }
+        /** 武器・防具・乗り物/ペット用の装備 */
+        private val equipmentSuffixes = listOf(
+            "_SWORD", "_SPEAR", "_AXE",                                 // 近接武器（SPEAR は 1.21.11 追加）
+            "_HELMET", "_CHESTPLATE", "_LEGGINGS", "_BOOTS",           // 防具
+            "_HORSE_ARMOR", "_NAUTILUS_ARMOR", "_HARNESS",             // 動物用の装備（ノーチラスの鎧・ハーネスは 1.21.6 以降）
+        )
+        private val equipmentNames = setOf(
+            "BOW", "CROSSBOW", "TRIDENT", "MACE", "SHIELD", "ARROW", "SPECTRAL_ARROW", "TIPPED_ARROW",
+            "ELYTRA", "WOLF_ARMOR", "SADDLE",
+        )
 
-            // 3. Weapons & Equipment (combat items + tools)
-            if (materialName.endsWith("_SWORD") || materialName.endsWith("_AXE") || materialName.endsWith("_HELMET") ||
-                materialName.endsWith("_CHESTPLATE") || materialName.endsWith("_LEGGINGS") || materialName.endsWith("_BOOTS") ||
-                material in setOf(org.bukkit.Material.BOW, org.bukkit.Material.CROSSBOW, org.bukkit.Material.TRIDENT, org.bukkit.Material.SHIELD, org.bukkit.Material.ARROW, org.bukkit.Material.SPECTRAL_ARROW, org.bukkit.Material.TIPPED_ARROW)) {
-                return WEAPONS_EQUIPMENT
-            }
-            if (materialName.endsWith("_PICKAXE") || materialName.endsWith("_SHOVEL") || materialName.endsWith("_HOE") ||
-                material in setOf(org.bukkit.Material.FISHING_ROD, org.bukkit.Material.FLINT_AND_STEEL, org.bukkit.Material.SHEARS, org.bukkit.Material.COMPASS, org.bukkit.Material.CLOCK, org.bukkit.Material.LEAD, org.bukkit.Material.NAME_TAG)) {
-                return WEAPONS_EQUIPMENT
-            }
+        /** 道具 */
+        private val toolSuffixes = listOf("_PICKAXE", "_SHOVEL", "_HOE")
+        private val toolNames = setOf(
+            "FISHING_ROD", "FLINT_AND_STEEL", "SHEARS", "COMPASS", "RECOVERY_COMPASS", "CLOCK", "LEAD", "NAME_TAG",
+            "BRUSH", "SPYGLASS", "CARROT_ON_A_STICK", "WARPED_FUNGUS_ON_A_STICK",
+        )
 
-            // 4. Blocks (building blocks + decorations)
-            if (materialName.endsWith("_DYE") || materialName.endsWith("_BANNER") || materialName.endsWith("_CARPET") ||
-                materialName.endsWith("_BED") || materialName.contains("_HEAD") || materialName.contains("_SKULL") ||
-                materialName.contains("FLOWER") || materialName.endsWith("_SAPLING") || materialName.endsWith("_LEAVES") ||
-                material in setOf(org.bukkit.Material.CRAFTING_TABLE, org.bukkit.Material.FURNACE, org.bukkit.Material.ANVIL, org.bukkit.Material.ENCHANTING_TABLE, org.bukkit.Material.SMOKER, org.bukkit.Material.BLAST_FURNACE, org.bukkit.Material.CARTOGRAPHY_TABLE, org.bukkit.Material.FLETCHING_TABLE, org.bukkit.Material.GRINDSTONE, org.bukkit.Material.LOOM, org.bukkit.Material.SMITHING_TABLE, org.bukkit.Material.STONECUTTER, org.bukkit.Material.ITEM_FRAME, org.bukkit.Material.PAINTING, org.bukkit.Material.ARMOR_STAND, org.bukkit.Material.FLOWER_POT, org.bukkit.Material.CANDLE, org.bukkit.Material.LANTERN, org.bukkit.Material.SOUL_LANTERN)) {
-                return BLOCKS
-            }
-            if (material.isBlock) {
-                return BLOCKS
-            }
+        /** ブロック扱いにする装飾品（設置できるがブロックでないものを含む） */
+        private val decorationSuffixes = listOf("_DYE", "_BANNER", "_CARPET", "_BED", "_SAPLING", "_LEAVES")
+        private val decorationParts = listOf("_HEAD", "_SKULL", "FLOWER")
+        private val decorationNames = setOf(
+            "CRAFTING_TABLE", "FURNACE", "ANVIL", "ENCHANTING_TABLE", "SMOKER", "BLAST_FURNACE", "CARTOGRAPHY_TABLE",
+            "FLETCHING_TABLE", "GRINDSTONE", "LOOM", "SMITHING_TABLE", "STONECUTTER", "ITEM_FRAME", "PAINTING",
+            "ARMOR_STAND", "FLOWER_POT", "CANDLE", "LANTERN", "SOUL_LANTERN",
+        )
 
-            // 5. Fallback: Others
-            return OTHERS
+        fun isEquipmentName(name: String): Boolean =
+            name in equipmentNames || equipmentSuffixes.any { name.endsWith(it) } ||
+                name in toolNames || toolSuffixes.any { name.endsWith(it) }
+
+        /**
+         * カテゴリ判定の本体。
+         * @param materialName Material の名前
+         * @param enchanted エンチャントの本、またはエンチャント付き
+         * @param edible Material#isEdible
+         * @param block Material#isBlock
+         */
+        fun classify(materialName: String, enchanted: Boolean, edible: Boolean, block: Boolean): AuctionCategory = when {
+            // 1. エンチャント（最優先）
+            enchanted -> ENCHANTMENTS
+            // 2. 食べ物
+            edible -> FOOD
+            // 3. 武器・装備・道具
+            isEquipmentName(materialName) -> WEAPONS_EQUIPMENT
+            // 4. ブロック・装飾
+            materialName in decorationNames || decorationSuffixes.any { materialName.endsWith(it) } ||
+                decorationParts.any { materialName.contains(it) } -> BLOCKS
+            block -> BLOCKS
+            // 5. その他
+            else -> OTHERS
         }
     }
 }

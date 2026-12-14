@@ -184,7 +184,7 @@ class Main : JavaPlugin() {
             return null
         }
 
-        logger.info("Vault API detected: ${vaultPlugin.name} v${vaultPlugin.description.version}")
+        logger.info("Vault API detected: ${vaultPlugin.name} v${vaultPlugin.pluginMeta.version}")
 
         val rsp = server.servicesManager.getRegistration(Economy::class.java)
         if (rsp == null) {

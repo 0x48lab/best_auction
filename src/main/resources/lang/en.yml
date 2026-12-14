@@ -29,10 +29,11 @@ auction:
   listing_fee: "Listing fee: {0}"
   item_listed: "Item listed for auction! ID: {0}"
   item_not_found: "Auction item not found!"
+  auction_item_not_found: "Auction item not found!"
   auction_expired: "This auction has expired!"
   auction_sold: "This item has already been sold!"
   cannot_bid_own: "You cannot bid on your own auction!"
-  bid_too_low: "Your bid must be higher than the current price!"
+  bid_too_low_general: "Your bid must be higher than the current price!"
   bid_placed: "Bid placed successfully! Amount: {0}"
   outbid: "You have been outbid on {0}!"
   auction_won: "Congratulations! You won the auction for {0}!"
@@ -66,6 +67,9 @@ auction:
   auction_won_mail: "You won the auction!"
   auction_expired_notification: "Your auction has expired and the item was sent to your mailbox."
   bid_refunded: "An auction you bid on has expired. Your bid of {0} has been refunded."
+  serialization_failed: "This item cannot be listed because its data could not be saved correctly. Please contact an administrator."
+  sale_item_lost: "An auction transaction failed due to item data corruption. Your payment has been refunded."
+  sale_item_lost_seller: "An auction transaction failed due to item data corruption. The sale could not be completed."
 
 # Mail System
 mail:
@@ -150,6 +154,7 @@ ui:
   language_change_failed: "Failed to change language"
   settings: "Settings"
   click_to_search: "Click to search for items"
+  search_cancelled: "Search cancelled."
   click_to_open_mail: "Click to open your mailbox"
   click_to_view_listings: "Click to view your active listings"
   click_to_settings: "Click to open settings"

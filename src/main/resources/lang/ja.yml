@@ -66,6 +66,9 @@ auction:
   auction_won_mail: "オークションで落札しました！"
   auction_expired_notification: "オークションが期限切れになりました。アイテムをメールボックスに送信しました。"
   bid_refunded: "入札していたオークションが終了しました。入札額 {0} が返金されました。"
+  serialization_failed: "このアイテムはデータの保存に失敗したため出品できません。管理者にお問い合わせください。"
+  sale_item_lost: "アイテムデータの破損により取引が失敗しました。支払い金額は返金されました。"
+  sale_item_lost_seller: "アイテムデータの破損により取引が失敗しました。売却を完了できませんでした。"
 
 # Mail System (メールシステム)
 mail:
@@ -149,6 +152,7 @@ ui:
   language_change_failed: "言語の変更に失敗しました"
   settings: "設定"
   click_to_search: "クリックしてアイテムを検索"
+  search_cancelled: "検索をキャンセルしました。"
   click_to_open_mail: "クリックしてメールボックスを開く"
   click_to_view_listings: "クリックして出品中のアイテムを表示"
   click_to_settings: "クリックして設定を開く"

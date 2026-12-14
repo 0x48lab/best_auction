@@ -112,12 +112,7 @@ class LangManager(private val plugin: Main) {
             
             // Auto-detect from client locale
             try {
-                val locale = player.locale
-                when {
-                    locale.startsWith("ja") -> "ja"
-                    locale.startsWith("en") -> "en"
-                    else -> defaultLanguage
-                }
+                languageForLocale(player.locale(), defaultLanguage)
             } catch (e: Exception) {
                 defaultLanguage
             }
@@ -196,5 +191,14 @@ class LangManager(private val plugin: Main) {
     
     fun sendInfoMessage(player: Player, key: String, vararg args: Any) {
         player.sendMessage("§e" + getMessage(player, key, *args))
+    }
+
+    companion object {
+        /** クライアントのロケール（Player#locale）から使う言語を決める */
+        fun languageForLocale(locale: java.util.Locale, defaultLanguage: String): String = when (locale.language) {
+            "ja" -> "ja"
+            "en" -> "en"
+            else -> defaultLanguage
+        }
     }
 }

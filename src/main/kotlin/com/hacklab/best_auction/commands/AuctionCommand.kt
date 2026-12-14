@@ -1,5 +1,8 @@
 package com.hacklab.best_auction.commands
 
+import com.hacklab.best_auction.utils.createLegacyInventory
+import com.hacklab.best_auction.utils.legacyDisplayName
+import com.hacklab.best_auction.utils.legacyLore
 import com.hacklab.best_auction.Main
 import com.hacklab.best_auction.data.AuctionCategory
 import com.hacklab.best_auction.ui.AuctionUI
@@ -629,40 +632,55 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
 
     private fun sendHelpMessage(player: Player, label: String) {
         plugin.langManager.sendInfoMessage(player, "command.help_header")
-        player.sendMessage("§e/$label §7${plugin.langManager.getMessage(player, "command.help_gui")}")
-        player.sendMessage("§e/$label sell <price> [buyout] §7${plugin.langManager.getMessage(player, "command.help_sell")}")
-        player.sendMessage("§e/$label bid <id> <amount> §7${plugin.langManager.getMessage(player, "command.help_bid")}")
-        player.sendMessage("§e/$label cancel <id> §7${plugin.langManager.getMessage(player, "command.help_cancel")}")
-        player.sendMessage("§e/$label search <name> §7${plugin.langManager.getMessage(player, "command.help_search")}")
-        player.sendMessage("§e/$label mail §7${plugin.langManager.getMessage(player, "command.help_mail")}")
-        player.sendMessage("§e/$label confirm §7${plugin.langManager.getMessage(player, "command.help_confirm")}")
+        // オークション系コマンド
+        if (plugin.isAuctionEnabled) {
+            player.sendMessage("§e/$label §7${plugin.langManager.getMessage(player, "command.help_gui")}")
+            player.sendMessage("§e/$label sell <price> [buyout] §7${plugin.langManager.getMessage(player, "command.help_sell")}")
+            player.sendMessage("§e/$label bid <id> <amount> §7${plugin.langManager.getMessage(player, "command.help_bid")}")
+            player.sendMessage("§e/$label cancel <id> §7${plugin.langManager.getMessage(player, "command.help_cancel")}")
+            player.sendMessage("§e/$label search <name> §7${plugin.langManager.getMessage(player, "command.help_search")}")
+            player.sendMessage("§e/$label mail §7${plugin.langManager.getMessage(player, "command.help_mail")}")
+            player.sendMessage("§e/$label confirm §7${plugin.langManager.getMessage(player, "command.help_confirm")}")
+            player.sendMessage("§e/$label history §7${plugin.langManager.getMessage(player, "history.help_history")}")
+        }
+        // エコノミー系コマンド
+        if (plugin.isEconomyEnabled) {
+            player.sendMessage("§e/$label balance §7${plugin.langManager.getMessage(player, "economy.help_balance")}")
+            player.sendMessage("§e/$label pay <player> <amount> §7${plugin.langManager.getMessage(player, "economy.help_pay")}")
+        }
+        // 共通コマンド（モジュールに依存しない）
         player.sendMessage("§e/$label language §7${plugin.langManager.getMessage(player, "command.help_language")}")
-        player.sendMessage("§e/$label balance §7${plugin.langManager.getMessage(player, "economy.help_balance")}")
-        player.sendMessage("§e/$label pay <player> <amount> §7${plugin.langManager.getMessage(player, "economy.help_pay")}")
-        player.sendMessage("§e/$label history §7${plugin.langManager.getMessage(player, "history.help_history")}")
         player.sendMessage("§e/$label help §7${plugin.langManager.getMessage(player, "command.help_help")}")
         if (player.hasPermission("auction.admin")) {
-            player.sendMessage("§e/$label eco <give|take|set> <player> <amount> §7${plugin.langManager.getMessage(player, "economy.help_eco")}")
-            player.sendMessage("§e/$label cloud §7- Cloud synchronization management")
-            player.sendMessage("§e/$label testdata [count] §7- Generate test auction data")
+            if (plugin.isEconomyEnabled) {
+                player.sendMessage("§e/$label eco <give|take|set> <player> <amount> §7${plugin.langManager.getMessage(player, "economy.help_eco")}")
+            }
+            if (plugin.isAuctionEnabled) {
+                player.sendMessage("§e/$label cloud §7- Cloud synchronization management")
+                player.sendMessage("§e/$label testdata [count] §7- Generate test auction data")
+            }
         }
     }
     
     private fun sendHelpMessageConsole(sender: CommandSender, label: String) {
         sender.sendMessage("§6=== Best Auction Help (Console) ===")
-        sender.sendMessage("§e/$label cloud §7- Cloud synchronization management")
-        sender.sendMessage("§7  /$label cloud sync [force] - Synchronize auction data")
-        sender.sendMessage("§7  /$label cloud status - Show cloud status")
-        sender.sendMessage("§7  /$label cloud validate - Validate API token")
-        sender.sendMessage("§7  /$label cloud gettoken - Get token URL")
-        sender.sendMessage("§7  /$label cloud settoken <token> - Set API token")
-        sender.sendMessage("§e/$label eco <give|take|set> <player> <amount> §7- Manage player balance (internal economy)")
+        if (plugin.isAuctionEnabled) {
+            sender.sendMessage("§e/$label cloud §7- Cloud synchronization management")
+            sender.sendMessage("§7  /$label cloud sync [force] - Synchronize auction data")
+            sender.sendMessage("§7  /$label cloud status - Show cloud status")
+            sender.sendMessage("§7  /$label cloud validate - Validate API token")
+            sender.sendMessage("§7  /$label cloud gettoken - Get token URL")
+            sender.sendMessage("§7  /$label cloud settoken <token> - Set API token")
+        }
+        if (plugin.isEconomyEnabled) {
+            sender.sendMessage("§e/$label eco <give|take|set> <player> <amount> §7- Manage player balance (internal economy)")
+        }
         sender.sendMessage("§e/$label help §7- Show this help message")
         sender.sendMessage("§7Note: Most auction commands require a player and cannot be used from console.")
     }
     
     private fun sendHistoryChat(player: Player, item: ItemStack, history: List<com.hacklab.best_auction.managers.AuctionManager.HistoryItem>, isEnchant: Boolean) {
-        val itemName = item.itemMeta?.displayName ?: item.type.name.replace("_", " ").lowercase()
+        val itemName = item.itemMeta?.legacyDisplayName ?: item.type.name.replace("_", " ").lowercase()
             .split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
         val economy = plugin.getEconomyProvider()
 
@@ -703,7 +721,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
 
     private fun openHistoryCatalogGUI(player: Player, materials: List<Pair<String, ItemStack?>>) {
         val catalogTitle = plugin.langManager.getMessage(player, "history.gui_title")
-        val inventory = org.bukkit.Bukkit.createInventory(null, 54, "§6$catalogTitle")
+        val inventory = createLegacyInventory(null, 54, "§6$catalogTitle")
 
         val displayCount = minOf(materials.size, 45)
         materials.take(displayCount).forEachIndexed { index, (materialName, sampleItem) ->
@@ -711,8 +729,8 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             val meta = displayItem.itemMeta!!
             val readableName = materialName.replace("_", " ").lowercase()
                 .split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
-            meta.setDisplayName("§e$readableName")
-            meta.lore = listOf(
+            meta.legacyDisplayName = "§e$readableName"
+            meta.legacyLore = listOf(
                 "§7${plugin.langManager.getMessage(player, "ui.click_to_browse")}"
             )
             displayItem.itemMeta = meta
@@ -722,7 +740,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
         // Back button (slot 53)
         val backItem = ItemStack(Material.ARROW)
         val backMeta = backItem.itemMeta!!
-        backMeta.setDisplayName("§c" + plugin.langManager.getMessage(player, "ui.back"))
+        backMeta.legacyDisplayName = "§c" + plugin.langManager.getMessage(player, "ui.back")
         backItem.itemMeta = backMeta
         inventory.setItem(53, backItem)
 
@@ -733,10 +751,10 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
     }
 
     private fun openHistoryDetailGUI(player: Player, item: ItemStack, history: List<com.hacklab.best_auction.managers.AuctionManager.HistoryItem>, isEnchant: Boolean) {
-        val itemName = item.itemMeta?.displayName ?: item.type.name.replace("_", " ").lowercase()
+        val itemName = item.itemMeta?.legacyDisplayName ?: item.type.name.replace("_", " ").lowercase()
             .split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
         val detailTitle = "${plugin.langManager.getMessage(player, "history.gui_title")}: $itemName"
-        val inventory = org.bukkit.Bukkit.createInventory(null, 54, "§6$detailTitle")
+        val inventory = createLegacyInventory(null, 54, "§6$detailTitle")
         val economy = plugin.getEconomyProvider()
 
         val displayCount = minOf(history.size, 45)
@@ -763,7 +781,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             lore.add("§7${plugin.langManager.getMessage(player, "ui.seller")}: §f${entry.sellerName}")
             lore.add("§7${ItemUtils.formatDate(entry.createdAt, plugin)}")
 
-            meta.lore = lore
+            meta.legacyLore = lore
             displayItem.itemMeta = meta
             inventory.setItem(index, displayItem)
         }
@@ -771,15 +789,15 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
         // Filter toggle button (slot 49)
         val filterItem = ItemStack(if (isEnchant) Material.ENCHANTED_BOOK else Material.BOOK)
         val filterMeta = filterItem.itemMeta!!
-        filterMeta.setDisplayName("§e${if (isEnchant) plugin.langManager.getMessage(player, "history.filter_enchant") else plugin.langManager.getMessage(player, "history.filter_material")}")
-        filterMeta.lore = listOf("§7${plugin.langManager.getMessage(player, "history.click_to_toggle_filter")}")
+        filterMeta.legacyDisplayName = "§e${if (isEnchant) plugin.langManager.getMessage(player, "history.filter_enchant") else plugin.langManager.getMessage(player, "history.filter_material")}"
+        filterMeta.legacyLore = listOf("§7${plugin.langManager.getMessage(player, "history.click_to_toggle_filter")}")
         filterItem.itemMeta = filterMeta
         inventory.setItem(49, filterItem)
 
         // Back button (slot 53) → back to catalog
         val backItem = ItemStack(Material.ARROW)
         val backMeta = backItem.itemMeta!!
-        backMeta.setDisplayName("§c" + plugin.langManager.getMessage(player, "ui.back"))
+        backMeta.legacyDisplayName = "§c" + plugin.langManager.getMessage(player, "ui.back")
         backItem.itemMeta = backMeta
         inventory.setItem(53, backItem)
 
@@ -889,7 +907,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             // Add some variety to item names
             if (Random.nextBoolean()) {
                 val adjectives = listOf("Legendary", "Rare", "Epic", "Magical", "Ancient", "Cursed", "Blessed")
-                meta.setDisplayName("§6${adjectives.random()} ${material.name.replace("_", " ").lowercase().split(" ").joinToString(" ") { word -> word.replaceFirstChar(Char::uppercase) }}")
+                meta.legacyDisplayName = "§6${adjectives.random()} ${material.name.replace("_", " ").lowercase().split(" ").joinToString(" ") { word -> word.replaceFirstChar(Char::uppercase) }}"
             }
             
             itemStack.itemMeta = meta
