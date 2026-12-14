@@ -1,5 +1,7 @@
 package com.hacklab.best_auction.managers
 
+import com.hacklab.best_auction.utils.legacyDisplayName
+import com.hacklab.best_auction.utils.legacyLore
 import com.hacklab.best_auction.Main
 import com.hacklab.best_auction.data.*
 import com.hacklab.best_auction.database.AuctionItems
@@ -466,7 +468,7 @@ class CloudEventManager(private val plugin: Main) {
                             auctionId = auctionId,
                             sellerUuid = auctionRow[AuctionItems.sellerUuid],
                             sellerName = auctionRow[AuctionItems.sellerName],
-                            itemName = item?.itemMeta?.displayName ?: item?.type?.name ?: "Unknown",
+                            itemName = item?.itemMeta?.legacyDisplayName ?: item?.type?.name ?: "Unknown",
                             itemType = item?.type?.name ?: "UNKNOWN",
                             quantity = auctionRow[AuctionItems.quantity],
                             startPrice = auctionRow[AuctionItems.startPrice],
@@ -480,11 +482,11 @@ class CloudEventManager(private val plugin: Main) {
                             isSold = auctionRow[AuctionItems.isSold],
                             bids = bids,
                             // Add item detail fields
-                            itemLore = item?.itemMeta?.lore,
+                            itemLore = item?.itemMeta?.legacyLore,
                             itemEnchantments = item?.itemMeta?.enchants?.mapKeys { it.key.key.toString() }?.mapValues { it.value },
                             itemData = if (item != null) ItemUtils.serializeItemStack(item) else null,
-                            itemDurability = if (item?.type?.maxDurability != 0.toShort()) item?.durability?.toInt() else null,
-                            itemCustomModelData = item?.itemMeta?.customModelData
+                            itemDurability = if (item != null && item.type.maxDurability != 0.toShort()) ItemUtils.damageOf(item) else null,
+                            itemCustomModelData = item?.let { ItemUtils.customModelDataOf(it) }
                         )
                     } catch (e: Exception) {
                         plugin.logger.warning("Failed to process auction ${auctionRow[AuctionItems.id]}: ${e.message}")

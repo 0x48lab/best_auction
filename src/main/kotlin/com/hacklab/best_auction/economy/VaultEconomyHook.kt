@@ -9,6 +9,8 @@ import org.bukkit.OfflinePlayer
  * 内蔵経済システムをVault APIとして公開するためのフック
  * これにより他のプラグインがVault経由で内蔵経済を使用できる
  */
+// Vault の Economy は名前指定版のメソッドが非推奨だが、インターフェースとして実装が必須なので警告を抑制する
+@Suppress("OVERRIDE_DEPRECATION")
 class VaultEconomyHook(private val plugin: Main, private val internalEconomy: InternalEconomy) : Economy {
 
     override fun isEnabled(): Boolean = true

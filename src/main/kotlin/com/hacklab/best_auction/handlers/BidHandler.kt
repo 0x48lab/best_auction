@@ -2,11 +2,13 @@ package com.hacklab.best_auction.handlers
 
 import com.hacklab.best_auction.Main
 import com.hacklab.best_auction.utils.ItemUtils
+import com.hacklab.best_auction.utils.LegacyText
 import org.bukkit.command.CommandSender
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
-import org.bukkit.event.player.AsyncPlayerChatEvent
+import io.papermc.paper.event.player.AsyncChatEvent
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
@@ -64,10 +66,11 @@ class BidHandler(private val plugin: Main) : Listener {
         }
     }
     
-    @EventHandler
-    fun onPlayerChat(event: AsyncPlayerChatEvent) {
+    // 入力待ちのチャットは他のプラグイン（チャット整形・外部連携）に渡る前にキャンセルする
+    @EventHandler(priority = EventPriority.LOWEST)
+    fun onPlayerChat(event: AsyncChatEvent) {
         val player = event.player
-        val message = event.message.trim()
+        val message = LegacyText.toPlain(event.message()).trim()
         
         if (activeBids.containsKey(player.uniqueId)) {
             event.isCancelled = true

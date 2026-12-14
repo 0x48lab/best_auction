@@ -1,5 +1,5 @@
 name: best_auction
-version: '1.0-SNAPSHOT'
+version: '${version}'
 main: com.hacklab.best_auction.Main
 api-version: '1.21'
 authors: [ masafumi terazono ]

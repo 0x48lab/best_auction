@@ -13,6 +13,7 @@ object AuctionItems : IntIdTable("auction_items") {
     val buyoutPrice = long("buyout_price").nullable()
     val currentPrice = long("current_price")
     val category = varchar("category", 50)
+    val materialType = varchar("material_type", 100).default("")
     val listingFee = long("listing_fee")
     val createdAt = datetime("created_at").default(LocalDateTime.now())
     val expiresAt = datetime("expires_at")

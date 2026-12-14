@@ -34,8 +34,17 @@ class Main : JavaPlugin() {
     lateinit var cloudEventManager: CloudEventManager
     lateinit var bidHandler: BidHandler
     lateinit var searchHandler: SearchHandler
+    lateinit var auctionCommand: AuctionCommand
     private lateinit var databaseManager: DatabaseManager
     lateinit var langManager: LangManager
+
+    /** モジュール有効フラグ */
+    var isAuctionEnabled: Boolean = true
+        private set
+    var isEconomyEnabled: Boolean = true
+        private set
+
+    fun getDatabaseManager(): DatabaseManager = databaseManager
 
     override fun onEnable() {
         instance = this
@@ -43,45 +52,70 @@ class Main : JavaPlugin() {
         // Save default config
         saveDefaultConfig()
 
+        // Read module flags
+        isAuctionEnabled = config.getBoolean("modules.auction.enabled", true)
+        isEconomyEnabled = config.getBoolean("modules.economy.enabled", true)
+
         // Initialize language manager
         langManager = LangManager(this)
 
         // Initialize database first (needed for internal economy)
-        databaseManager = DatabaseManager(dataFolder)
-        databaseManager.init()
-
-        // Setup economy
-        if (!setupEconomy()) {
-            server.pluginManager.disablePlugin(this)
-            return
+        databaseManager = DatabaseManager(dataFolder, logger)
+        val economyDbConfig = if (isEconomyEnabled) loadEconomyDbConfig() else null
+        databaseManager.init(economyDbConfig, isAuctionEnabled)
+        if (economyDbConfig != null) {
+            logger.info("Economy database: MySQL (${economyDbConfig.host}:${economyDbConfig.port}/${economyDbConfig.database})")
+        } else if (isEconomyEnabled) {
+            logger.info("Economy database: SQLite (local)")
         }
 
-        // Register shortcut economy commands if using internal economy
-        registerShortcutCommands()
+        // Log module status
+        logger.info("Modules: auction=${if (isAuctionEnabled) "ON" else "OFF"}, economy=${if (isEconomyEnabled) "ON" else "OFF"}")
 
-        mailManager = MailManager(this)
-        cloudEventManager = CloudEventManager(this)
-        auctionManager = AuctionManager(this, economyProvider, cloudEventManager)
-        bidHandler = BidHandler(this)
-        searchHandler = SearchHandler(this)
+        // Setup economy (if economy module is enabled)
+        if (isEconomyEnabled) {
+            if (!setupEconomy()) {
+                server.pluginManager.disablePlugin(this)
+                return
+            }
+            // Register shortcut economy commands if using internal economy
+            registerShortcutCommands()
+        }
 
-        getCommand("auction")?.setExecutor(AuctionCommand(this))
+        // Setup auction components (if auction module is enabled)
+        if (isAuctionEnabled) {
+            mailManager = MailManager(this)
+            cloudEventManager = CloudEventManager(this)
+            auctionManager = AuctionManager(this, economyProvider, cloudEventManager)
+            bidHandler = BidHandler(this)
+            searchHandler = SearchHandler(this)
 
-        server.pluginManager.registerEvents(AuctionUI(), this)
-        server.pluginManager.registerEvents(bidHandler, this)
-        server.pluginManager.registerEvents(searchHandler, this)
+            server.pluginManager.registerEvents(AuctionUI(), this)
+            server.pluginManager.registerEvents(bidHandler, this)
+            server.pluginManager.registerEvents(searchHandler, this)
+
+            ExpirationTask(this).runTaskTimer(this, 20L * 60L * 5L, 20L * 60L * 5L)
+        }
+
+        // Always register auction command (handles routing based on module flags)
+        auctionCommand = AuctionCommand(this)
+        getCommand("auction")?.setExecutor(auctionCommand)
+
         server.pluginManager.registerEvents(com.hacklab.best_auction.ui.LanguageSettingsUI(), this)
-
-        ExpirationTask(this).runTaskTimer(this, 20L * 60L * 5L, 20L * 60L * 5L)
 
         logger.info(langManager.getMessage("general.enabled"))
     }
 
     override fun onDisable() {
-        if (::cloudEventManager.isInitialized) {
+        if (isAuctionEnabled && ::cloudEventManager.isInitialized) {
             cloudEventManager.shutdown()
         }
-        logger.info(langManager.getMessage("general.disabled"))
+        if (::databaseManager.isInitialized) {
+            databaseManager.shutdown()
+        }
+        if (::langManager.isInitialized) {
+            logger.info(langManager.getMessage("general.disabled"))
+        }
     }
 
     private fun setupEconomy(): Boolean {
@@ -150,7 +184,7 @@ class Main : JavaPlugin() {
             return null
         }
 
-        logger.info("Vault API detected: ${vaultPlugin.name} v${vaultPlugin.description.version}")
+        logger.info("Vault API detected: ${vaultPlugin.name} v${vaultPlugin.pluginMeta.version}")
 
         val rsp = server.servicesManager.getRegistration(Economy::class.java)
         if (rsp == null) {
@@ -164,6 +198,30 @@ class Main : JavaPlugin() {
     }
 
     fun getEconomyProvider(): EconomyProvider? = if (::economyProvider.isInitialized) economyProvider else null
+
+    /**
+     * economy.database セクションからMySQL設定を読み込む
+     * 設定が無い or type が mysql でない場合は null（SQLite使用）
+     */
+    private fun loadEconomyDbConfig(): DatabaseManager.EconomyDbConfig? {
+        val section = config.getConfigurationSection("economy.database") ?: return null
+        val type = section.getString("type", "sqlite") ?: "sqlite"
+        if (type.lowercase() != "mysql") return null
+
+        val host = section.getString("host", "localhost") ?: "localhost"
+        val port = section.getInt("port", 3306)
+        val database = section.getString("database", "best_auction_economy") ?: "best_auction_economy"
+        val username = section.getString("username", "") ?: ""
+        val password = section.getString("password", "") ?: ""
+        val maxPoolSize = section.getInt("max_pool_size", 5)
+
+        if (username.isEmpty()) {
+            logger.warning("economy.database.username is empty - falling back to SQLite")
+            return null
+        }
+
+        return DatabaseManager.EconomyDbConfig(host, port, database, username, password, maxPoolSize)
+    }
 
     /**
      * 内蔵経済システムを取得（内蔵経済使用時のみ）

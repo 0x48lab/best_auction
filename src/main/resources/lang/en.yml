@@ -16,6 +16,7 @@ command:
   help_search: "- Search for items"
   help_mail: "- Open mailbox"
   help_help: "- Show this help"
+  help_language: "- Change language settings"
   help_confirm: "- Confirm cancellation or buyout"
 
 # Auction System
@@ -28,10 +29,11 @@ auction:
   listing_fee: "Listing fee: {0}"
   item_listed: "Item listed for auction! ID: {0}"
   item_not_found: "Auction item not found!"
+  auction_item_not_found: "Auction item not found!"
   auction_expired: "This auction has expired!"
   auction_sold: "This item has already been sold!"
   cannot_bid_own: "You cannot bid on your own auction!"
-  bid_too_low: "Your bid must be higher than the current price!"
+  bid_too_low_general: "Your bid must be higher than the current price!"
   bid_placed: "Bid placed successfully! Amount: {0}"
   outbid: "You have been outbid on {0}!"
   auction_won: "Congratulations! You won the auction for {0}!"
@@ -62,6 +64,12 @@ auction:
   cannot_auction_air: "Cannot auction air!"
   items_individual_or_full_stack: "Items must be sold individually or in full stacks only!"
   enchanted_items_full_durability: "Enchanted items must be at full durability!"
+  auction_won_mail: "You won the auction!"
+  auction_expired_notification: "Your auction has expired and the item was sent to your mailbox."
+  bid_refunded: "An auction you bid on has expired. Your bid of {0} has been refunded."
+  serialization_failed: "This item cannot be listed because its data could not be saved correctly. Please contact an administrator."
+  sale_item_lost: "An auction transaction failed due to item data corruption. Your payment has been refunded."
+  sale_item_lost_seller: "An auction transaction failed due to item data corruption. The sale could not be completed."
 
 # Mail System
 mail:
@@ -78,6 +86,8 @@ mail:
   mail_outbid: "You were outbid - refund"
   mail_sold: "Your item was sold"
   mail_cancelled: "Auction cancelled - item returned"
+  mailbox_empty: "Your mailbox is currently empty."
+  mail_restore_failed: "Failed to restore item!"
 
 # UI
 ui:
@@ -144,6 +154,7 @@ ui:
   language_change_failed: "Failed to change language"
   settings: "Settings"
   click_to_search: "Click to search for items"
+  search_cancelled: "Search cancelled."
   click_to_open_mail: "Click to open your mailbox"
   click_to_view_listings: "Click to view your active listings"
   click_to_settings: "Click to open settings"
@@ -171,6 +182,28 @@ category:
   enchantments: "Enchantments"
   others: "Others"
 
+# History
+history:
+  header: "=== Trade History: {0} ==="
+  filter_material: "Filter: Same item type"
+  filter_enchant: "Filter: Same enchantments"
+  no_results: "No trade history found for this item."
+  no_item_in_hand: "Hold an item to check its trade history!"
+  entry_sold: "#{0} | {1} | Listed: {2} | Sold: {3} | by {4}"
+  entry_expired: "#{0} | {1} | Listed: {2} | Expired | by {3}"
+  entry_cancelled: "#{0} | {1} | Listed: {2} | Cancelled | by {3}"
+  entry_active: "#{0} | {1} | Listed: {2} | Active | by {3}"
+  status_sold: "Sold"
+  status_expired: "Expired"
+  status_cancelled: "Cancelled"
+  status_active: "On Sale"
+  click_to_toggle_filter: "Click to toggle filter"
+  gui_title: "Trade History"
+  listed_price: "Listed: {0}"
+  sold_price: "Sold: {0}"
+  more_entries: "... and {0} more entries"
+  help_history: "- Check trade history of held item"
+
 # General
 general:
   enabled: "Best Auction plugin enabled!"
@@ -186,6 +219,8 @@ general:
   player_not_found: "Player not found!"
   permission_denied: "You don't have permission to do this!"
   feature_disabled: "This feature is currently disabled!"
+  auction_disabled: "The auction module is disabled."
+  economy_disabled: "The economy module is disabled."
   unknown_error: "An unknown error occurred!"
   no_pending_confirmation: "No pending confirmation to execute."
   debug_commands_disabled: "Debug commands are disabled. Enable in config: debug.enable_debug_commands"

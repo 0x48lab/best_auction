@@ -1,5 +1,9 @@
 package com.hacklab.best_auction.ui
 
+import com.hacklab.best_auction.utils.createLegacyInventory
+import com.hacklab.best_auction.utils.legacyDisplayName
+import com.hacklab.best_auction.utils.legacyLore
+import com.hacklab.best_auction.utils.legacyTitle
 import com.hacklab.best_auction.Main
 import com.hacklab.best_auction.data.AuctionCategory
 import com.hacklab.best_auction.data.AuctionItem
@@ -36,7 +40,7 @@ class AuctionUI : Listener {
 
         fun openMainUI(player: Player, plugin: Main) {
             val title = plugin.langManager.getMessage(player, "ui.auction_house")
-            val inventory = Bukkit.createInventory(null, 54, "§6$title")
+            val inventory = createLegacyInventory(null, 54, "§6$title")
 
             // === Row 1 (slots 0-5): カテゴリ選択ボタン ===
             AuctionCategory.values().forEachIndexed { index, cat ->
@@ -44,41 +48,56 @@ class AuctionUI : Listener {
                 inventory.setItem(index, item)
             }
 
+            // Close button (slot 8, Row 1 right end)
+            val closeItem = ItemStack(Material.BARRIER)
+            val closeMeta = closeItem.itemMeta!!
+            closeMeta.legacyDisplayName = "§c" + plugin.langManager.getMessage(player, "ui.close")
+            closeItem.itemMeta = closeMeta
+            inventory.setItem(8, closeItem)
+
             // === Row 6 (slots 45-53): 操作メニュー（最下段） ===
             // Personal: slots 45-47
             val myListingsItem = ItemStack(Material.LECTERN)
             val myListingsMeta = myListingsItem.itemMeta!!
-            myListingsMeta.setDisplayName("§e" + plugin.langManager.getMessage(player, "ui.your_auctions"))
-            myListingsMeta.lore = listOf("§7" + plugin.langManager.getMessage(player, "ui.click_to_view_listings"))
+            myListingsMeta.legacyDisplayName = "§e" + plugin.langManager.getMessage(player, "ui.your_auctions")
+            myListingsMeta.legacyLore = listOf("§7" + plugin.langManager.getMessage(player, "ui.click_to_view_listings"))
             myListingsItem.itemMeta = myListingsMeta
             inventory.setItem(45, myListingsItem)
 
             val myBidsItem = ItemStack(Material.GOLDEN_SWORD)
             val myBidsMeta = myBidsItem.itemMeta!!
-            myBidsMeta.setDisplayName("§e" + plugin.langManager.getMessage(player, "ui.my_bids"))
-            myBidsMeta.lore = listOf("§7" + plugin.langManager.getMessage(player, "ui.click_to_view_bids"))
+            myBidsMeta.legacyDisplayName = "§e" + plugin.langManager.getMessage(player, "ui.my_bids")
+            myBidsMeta.legacyLore = listOf("§7" + plugin.langManager.getMessage(player, "ui.click_to_view_bids"))
             myBidsItem.itemMeta = myBidsMeta
             inventory.setItem(46, myBidsItem)
 
             val mailItem = ItemStack(Material.ENDER_CHEST)
             val mailMeta = mailItem.itemMeta!!
-            mailMeta.setDisplayName("§e" + plugin.langManager.getMessage(player, "ui.mailbox"))
-            mailMeta.lore = listOf("§7" + plugin.langManager.getMessage(player, "ui.click_to_open_mail"))
+            mailMeta.legacyDisplayName = "§e" + plugin.langManager.getMessage(player, "ui.mailbox")
+            mailMeta.legacyLore = listOf("§7" + plugin.langManager.getMessage(player, "ui.click_to_open_mail"))
             mailItem.itemMeta = mailMeta
             inventory.setItem(47, mailItem)
+
+            // History: slot 49
+            val historyItem = ItemStack(Material.CLOCK)
+            val historyMeta = historyItem.itemMeta!!
+            historyMeta.legacyDisplayName = "§e" + plugin.langManager.getMessage(player, "history.gui_title")
+            historyMeta.legacyLore = listOf("§7" + plugin.langManager.getMessage(player, "history.help_history"))
+            historyItem.itemMeta = historyMeta
+            inventory.setItem(49, historyItem)
 
             // Utility: slots 52-53
             val searchItem = ItemStack(Material.SPYGLASS)
             val searchMeta = searchItem.itemMeta!!
-            searchMeta.setDisplayName("§e" + plugin.langManager.getMessage(player, "ui.search"))
-            searchMeta.lore = listOf("§7" + plugin.langManager.getMessage(player, "ui.click_to_search"))
+            searchMeta.legacyDisplayName = "§e" + plugin.langManager.getMessage(player, "ui.search")
+            searchMeta.legacyLore = listOf("§7" + plugin.langManager.getMessage(player, "ui.click_to_search"))
             searchItem.itemMeta = searchMeta
             inventory.setItem(52, searchItem)
 
             val settingsItem = ItemStack(Material.WRITABLE_BOOK)
             val settingsMeta = settingsItem.itemMeta!!
-            settingsMeta.setDisplayName("§e" + plugin.langManager.getMessage(player, "ui.settings"))
-            settingsMeta.lore = listOf("§7" + plugin.langManager.getMessage(player, "ui.click_to_settings"))
+            settingsMeta.legacyDisplayName = "§e" + plugin.langManager.getMessage(player, "ui.settings")
+            settingsMeta.legacyLore = listOf("§7" + plugin.langManager.getMessage(player, "ui.click_to_settings"))
             settingsItem.itemMeta = settingsMeta
             inventory.setItem(53, settingsItem)
 
@@ -87,7 +106,7 @@ class AuctionUI : Listener {
 
         fun openCategoryUI(player: Player, plugin: Main, category: AuctionCategory, page: Int = 0) {
             val categoryDisplayName = getCategoryDisplayName(category, plugin, player)
-            val inventory = Bukkit.createInventory(null, 54, "§6$categoryDisplayName")
+            val inventory = createLegacyInventory(null, 54, "§6$categoryDisplayName")
             val items = plugin.auctionManager.getActiveListings(category)
 
             // Store session data
@@ -110,7 +129,7 @@ class AuctionUI : Listener {
 
         fun openSearchUI(player: Player, plugin: Main, searchTerm: String, page: Int = 0) {
             val searchTitle = plugin.langManager.getMessage(player, "ui.search_results")
-            val inventory = Bukkit.createInventory(null, 54, "§6$searchTitle: $searchTerm")
+            val inventory = createLegacyInventory(null, 54, "§6$searchTitle: $searchTerm")
             val items = plugin.auctionManager.getActiveListings(searchTerm = searchTerm)
 
             // Store session data
@@ -134,8 +153,8 @@ class AuctionUI : Listener {
         private fun createCategoryItem(category: AuctionCategory, plugin: Main, player: Player): ItemStack {
             val item = ItemStack(category.material)
             val meta = item.itemMeta!!
-            meta.setDisplayName("§e${getCategoryDisplayName(category, plugin, player)}")
-            meta.lore = listOf(
+            meta.legacyDisplayName = "§e${getCategoryDisplayName(category, plugin, player)}"
+            meta.legacyLore = listOf(
                 "§7" + plugin.langManager.getMessage(player, "ui.click_to_browse"),
                 "§7" + plugin.langManager.getMessage(player, "ui.category_items_available")
             )
@@ -165,17 +184,17 @@ class AuctionUI : Listener {
             
             // 表示名（元のアイテムのカスタム名があればそれを使用、なければ正式名）
             val displayName = if (originalMeta.hasDisplayName()) {
-                originalMeta.displayName!!
+                originalMeta.legacyDisplayName!!
             } else {
                 officialName
             }
             
-            meta.setDisplayName("§6$displayName")
+            meta.legacyDisplayName = "§6$displayName"
             
             val lore = mutableListOf<String>()
             lore.add("§7アイテム正式名: §f$officialName")
             if (originalMeta.hasDisplayName()) {
-                lore.add("§7設定名: §f${originalMeta.displayName}")
+                lore.add("§7設定名: §f${originalMeta.legacyDisplayName}")
             }
             lore.add("§7${plugin.langManager.getMessage(player, "ui.seller")}: §f${auctionItem.sellerName}")
             lore.add("§7${plugin.langManager.getMessage(player, "ui.current_bid")}: §a${ItemUtils.formatPriceWithCurrency(auctionItem.currentPrice, plugin.getEconomyProvider(), plugin)}")
@@ -202,7 +221,7 @@ class AuctionUI : Listener {
             lore.add("")
             lore.add("§8ID: ${auctionItem.id}")
             
-            meta.lore = lore
+            meta.legacyLore = lore
             displayItem.itemMeta = meta
             
             return displayItem
@@ -210,7 +229,7 @@ class AuctionUI : Listener {
         
         fun openMyBidsUI(player: Player, plugin: Main, page: Int = 0) {
             val title = plugin.langManager.getMessage(player, "ui.my_bids")
-            val inventory = Bukkit.createInventory(null, 54, "§6$title")
+            val inventory = createLegacyInventory(null, 54, "§6$title")
             val myBids = plugin.auctionManager.getPlayerBids(player.uniqueId)
 
             // Store session data
@@ -241,17 +260,17 @@ class AuctionUI : Listener {
             
             // 表示名（元のアイテムのカスタム名があればそれを使用、なければ正式名）
             val displayName = if (originalMeta.hasDisplayName()) {
-                originalMeta.displayName!!
+                originalMeta.legacyDisplayName!!
             } else {
                 officialName
             }
             
-            meta.setDisplayName("§6$displayName")
+            meta.legacyDisplayName = "§6$displayName"
             
             val lore = mutableListOf<String>()
             lore.add("§7アイテム正式名: §f$officialName")
             if (originalMeta.hasDisplayName()) {
-                lore.add("§7設定名: §f${originalMeta.displayName}")
+                lore.add("§7設定名: §f${originalMeta.legacyDisplayName}")
             }
             lore.add("§7${plugin.langManager.getMessage(player, "ui.seller")}: §f${auctionItem.sellerName}")
             lore.add("§7${plugin.langManager.getMessage(player, "ui.current_bid")}: §a${ItemUtils.formatPriceWithCurrency(auctionItem.currentPrice, plugin.getEconomyProvider(), plugin)}")
@@ -283,7 +302,7 @@ class AuctionUI : Listener {
             lore.add("")
             lore.add("§8ID: ${auctionItem.id}")
             
-            meta.lore = lore
+            meta.legacyLore = lore
             displayItem.itemMeta = meta
             
             return displayItem
@@ -296,8 +315,8 @@ class AuctionUI : Listener {
             if (currentPage > 0) {
                 val prevItem = ItemStack(Material.SPECTRAL_ARROW)
                 val prevMeta = prevItem.itemMeta!!
-                prevMeta.setDisplayName("§e« §a" + plugin.langManager.getMessage(player, "ui.previous_page"))
-                prevMeta.lore = listOf(
+                prevMeta.legacyDisplayName = "§e« §a" + plugin.langManager.getMessage(player, "ui.previous_page")
+                prevMeta.legacyLore = listOf(
                     "§7" + plugin.langManager.getMessage(player, "ui.page_info", "${currentPage + 1}", "$totalPages")
                 )
                 prevItem.itemMeta = prevMeta
@@ -307,8 +326,8 @@ class AuctionUI : Listener {
             // Page info (slot 49)
             val pageInfoItem = ItemStack(Material.BOOK)
             val pageInfoMeta = pageInfoItem.itemMeta!!
-            pageInfoMeta.setDisplayName("§e" + plugin.langManager.getMessage(player, "ui.page_indicator"))
-            pageInfoMeta.lore = listOf(
+            pageInfoMeta.legacyDisplayName = "§e" + plugin.langManager.getMessage(player, "ui.page_indicator")
+            pageInfoMeta.legacyLore = listOf(
                 "§7" + plugin.langManager.getMessage(player, "ui.current_page", "${currentPage + 1}"),
                 "§7" + plugin.langManager.getMessage(player, "ui.total_pages", "$totalPages"),
                 "§7" + plugin.langManager.getMessage(player, "ui.total_items", "$totalItems")
@@ -320,8 +339,8 @@ class AuctionUI : Listener {
             if (currentPage < totalPages - 1) {
                 val nextItem = ItemStack(Material.TIPPED_ARROW)
                 val nextMeta = nextItem.itemMeta!!
-                nextMeta.setDisplayName("§a" + plugin.langManager.getMessage(player, "ui.next_page") + " §e»")
-                nextMeta.lore = listOf(
+                nextMeta.legacyDisplayName = "§a" + plugin.langManager.getMessage(player, "ui.next_page") + " §e»"
+                nextMeta.legacyLore = listOf(
                     "§7" + plugin.langManager.getMessage(player, "ui.page_info", "${currentPage + 1}", "$totalPages")
                 )
                 nextItem.itemMeta = nextMeta
@@ -331,7 +350,7 @@ class AuctionUI : Listener {
             // Back button (slot 53)
             val backItem = ItemStack(Material.ARROW)
             val backMeta = backItem.itemMeta!!
-            backMeta.setDisplayName("§c" + plugin.langManager.getMessage(player, "ui.back"))
+            backMeta.legacyDisplayName = "§c" + plugin.langManager.getMessage(player, "ui.back")
             backItem.itemMeta = backMeta
             inventory.setItem(53, backItem)
         }
@@ -340,7 +359,7 @@ class AuctionUI : Listener {
     @EventHandler
     fun onInventoryClick(event: InventoryClickEvent) {
         val player = event.whoClicked as? Player ?: return
-        val title = event.view.title
+        val title = event.view.legacyTitle
         val plugin = Main.instance
 
         // Check if this is one of our auction UIs
@@ -349,6 +368,7 @@ class AuctionUI : Listener {
         val yourAuctionsTitle = plugin.langManager.getMessage(player, "ui.your_auctions")
         val myBidsTitle = plugin.langManager.getMessage(player, "ui.my_bids")
         val mailboxTitle = plugin.langManager.getMessage(player, "ui.mailbox")
+        val historyTitle = plugin.langManager.getMessage(player, "history.gui_title")
 
         // Check if title matches a category page
         val isCategoryPage = AuctionCategory.values()
@@ -360,6 +380,7 @@ class AuctionUI : Listener {
                          title.contains(yourAuctionsTitle) ||
                          title.contains(myBidsTitle) ||
                          title.contains(mailboxTitle) ||
+                         title.contains(historyTitle) ||
                          isCategoryPage
 
         if (!isAuctionUI) return
@@ -369,6 +390,7 @@ class AuctionUI : Listener {
         val clickedItem = event.currentItem ?: return
 
         when {
+            title.contains(historyTitle) -> plugin.auctionCommand.handleHistoryClick(player, event.rawSlot, title, plugin)
             title.contains(auctionHouseTitle) -> handleMainMenuClick(player, event.rawSlot, clickedItem, plugin, event.isRightClick)
             isCategoryPage -> handleSubPageClick(player, event.rawSlot, clickedItem, plugin, event.isRightClick)
             title.startsWith(SEARCH_TITLE) || title.contains(searchResultsTitle) -> handleSubPageClick(player, event.rawSlot, clickedItem, plugin, event.isRightClick)
@@ -387,12 +409,24 @@ class AuctionUI : Listener {
                     openCategoryUI(player, plugin, categories[slot])
                 }
             }
+            // Row 1: Close button
+            8 -> player.closeInventory()
             // Row 6: Personal
             45 -> openMyListingsUI(player, plugin)
             46 -> openMyBidsUI(player, plugin)
             47 -> {
                 player.closeInventory()
                 plugin.mailManager.openMailBox(player)
+            }
+            // Row 6: History
+            49 -> {
+                player.closeInventory()
+                player.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                    val materials = plugin.auctionManager.getDistinctMaterials()
+                    player.server.scheduler.runTask(plugin, Runnable {
+                        plugin.auctionCommand.openHistoryCatalogFromUI(player, materials)
+                    })
+                })
             }
             // Row 6: Utility
             52 -> {
@@ -408,7 +442,7 @@ class AuctionUI : Listener {
     }
 
     private fun handlePaginationClick(player: Player, clickedItem: ItemStack, plugin: Main) {
-        val displayName = clickedItem.itemMeta?.displayName ?: ""
+        val displayName = clickedItem.itemMeta?.legacyDisplayName ?: ""
         val currentPage = playerPages[player.name] ?: 0
         val session = playerSessions[player.name] ?: return
 
@@ -444,7 +478,7 @@ class AuctionUI : Listener {
 
     private fun handleAuctionItemClick(player: Player, clickedItem: ItemStack, plugin: Main, isRightClick: Boolean) {
         val meta = clickedItem.itemMeta ?: return
-        val lore = meta.lore ?: return
+        val lore = meta.legacyLore ?: return
 
         val auctionId = findAuctionItemId(lore)
 
@@ -503,7 +537,7 @@ class AuctionUI : Listener {
     
     private fun openMyListingsUI(player: Player, plugin: Main, page: Int = 0) {
         val title = plugin.langManager.getMessage(player, "ui.your_auctions")
-        val inventory = Bukkit.createInventory(null, 54, "§6$title")
+        val inventory = createLegacyInventory(null, 54, "§6$title")
         val myItems = plugin.auctionManager.getPlayerListings(player.uniqueId)
 
         // Store session data
@@ -525,7 +559,7 @@ class AuctionUI : Listener {
     
     private fun handleMyListingsItemClick(player: Player, clickedItem: ItemStack, plugin: Main) {
         val meta = clickedItem.itemMeta ?: return
-        val lore = meta.lore ?: return
+        val lore = meta.legacyLore ?: return
         val auctionId = findAuctionItemId(lore)
         if (auctionId <= 0) return
 
@@ -562,7 +596,7 @@ class AuctionUI : Listener {
 
     private fun handleMyBidsItemClick(player: Player, clickedItem: ItemStack, plugin: Main, isRightClick: Boolean) {
         val meta = clickedItem.itemMeta ?: return
-        val lore = meta.lore ?: return
+        val lore = meta.legacyLore ?: return
         val auctionId = findAuctionItemId(lore)
         if (auctionId <= 0) return
 

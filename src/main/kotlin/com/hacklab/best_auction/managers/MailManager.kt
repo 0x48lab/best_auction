@@ -1,5 +1,8 @@
 package com.hacklab.best_auction.managers
 
+import com.hacklab.best_auction.utils.createLegacyInventory
+import com.hacklab.best_auction.utils.legacyDisplayName
+import com.hacklab.best_auction.utils.legacyLore
 import com.hacklab.best_auction.Main
 import com.hacklab.best_auction.data.MailItem
 import com.hacklab.best_auction.database.MailBox
@@ -15,15 +18,22 @@ import java.util.*
 
 class MailManager(private val plugin: Main) {
 
-    fun sendMail(playerUuid: UUID, playerName: String, item: ItemStack, reason: String) {
+    fun sendMail(playerUuid: UUID, playerName: String, item: ItemStack, reason: String): Boolean {
+        val serializedData = ItemUtils.serializeItemStack(item)
+        if (serializedData.isBlank()) {
+            plugin.logger.severe("[MAIL FAILED] Cannot send mail to $playerName ($playerUuid): " +
+                "item serialization failed for ${item.type.name}. Item has been LOST!")
+            return false
+        }
         transaction {
             MailBox.insert {
                 it[MailBox.playerUuid] = playerUuid.toString()
                 it[MailBox.playerName] = playerName
-                it[itemData] = ItemUtils.serializeItemStack(item)
+                it[itemData] = serializedData
                 it[MailBox.reason] = reason
             }
         }
+        return true
     }
 
     fun getPlayerMail(player: Player): List<MailItem> {
@@ -58,19 +68,19 @@ class MailManager(private val plugin: Main) {
             }.singleOrNull()
 
             if (mailItem == null) {
-                player.sendMessage("§cMail item not found!")
+                player.sendMessage("§c${plugin.langManager.getMessage(player, "mail.mail_not_found")}")
                 return@transaction false
             }
 
             val item = ItemUtils.deserializeItemStack(mailItem[MailBox.itemData])
             if (item == null) {
-                player.sendMessage("§cFailed to restore item!")
+                player.sendMessage("§c${plugin.langManager.getMessage(player, "mail.mail_restore_failed")}")
                 return@transaction false
             }
 
             val leftover = player.inventory.addItem(item)
             if (leftover.isNotEmpty()) {
-                player.sendMessage("§cInventory full! Clear some space and try again.")
+                player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.inventory_full")}")
                 return@transaction false
             }
 
@@ -78,7 +88,7 @@ class MailManager(private val plugin: Main) {
                 it[isCollected] = true
             }
 
-            player.sendMessage("§aItem collected!")
+            player.sendMessage("§a${plugin.langManager.getMessage(player, "mail.mail_collected")}")
             true
         }
     }
@@ -86,14 +96,14 @@ class MailManager(private val plugin: Main) {
     fun openMailBox(player: Player) {
         val mail = getPlayerMail(player)
         val title = plugin.langManager.getMessage(player, "ui.mailbox")
-        val inventory = Bukkit.createInventory(null, 54, "§6$title")
+        val inventory = createLegacyInventory(null, 54, "§6$title")
         
         if (mail.isEmpty()) {
             // Empty mailbox - show info item
             val emptyItem = ItemStack(Material.PAPER)
             val emptyMeta = emptyItem.itemMeta!!
-            emptyMeta.setDisplayName("§7${plugin.langManager.getMessage(player, "mail.no_mail")}")
-            emptyMeta.lore = listOf("§7Your mailbox is currently empty.")
+            emptyMeta.legacyDisplayName = "§7${plugin.langManager.getMessage(player, "mail.no_mail")}"
+            emptyMeta.legacyLore = listOf("§7${plugin.langManager.getMessage(player, "mail.mailbox_empty")}")
             emptyItem.itemMeta = emptyMeta
             inventory.setItem(22, emptyItem) // Center slot
         } else {
@@ -107,7 +117,7 @@ class MailManager(private val plugin: Main) {
         // Back button
         val backItem = ItemStack(Material.ARROW)
         val backMeta = backItem.itemMeta!!
-        backMeta.setDisplayName("§c${plugin.langManager.getMessage(player, "ui.back")}")
+        backMeta.legacyDisplayName = "§c${plugin.langManager.getMessage(player, "ui.back")}"
         backItem.itemMeta = backMeta
         inventory.setItem(53, backItem)
         
@@ -125,17 +135,17 @@ class MailManager(private val plugin: Main) {
         
         // 表示名
         val displayName = if (originalMeta?.hasDisplayName() == true) {
-            originalMeta.displayName!!
+            originalMeta.legacyDisplayName!!
         } else {
             officialName
         }
         
-        meta.setDisplayName("§6$displayName")
+        meta.legacyDisplayName = "§6$displayName"
         
         val lore = mutableListOf<String>()
         lore.add("§7アイテム正式名: §f$officialName")
         if (originalMeta?.hasDisplayName() == true) {
-            lore.add("§7設定名: §f${originalMeta.displayName}")
+            lore.add("§7設定名: §f${originalMeta.legacyDisplayName}")
         }
         val playerLang = plugin.langManager.getPlayerLanguageSetting(player)
         val reasonMsg = plugin.langManager.getMessage(player, "mail.mail_reason", "§f${mailItem.reason}")
@@ -149,7 +159,7 @@ class MailManager(private val plugin: Main) {
         lore.add("")
         lore.add("§8ID: ${mailItem.id}")
         
-        meta.lore = lore
+        meta.legacyLore = lore
         displayItem.itemMeta = meta
         
         return displayItem
@@ -160,16 +170,11 @@ class MailManager(private val plugin: Main) {
             // Back to main auction GUI
             return true // Let caller handle this
         }
-        
-        if (clickedItem.type == Material.PAPER) {
-            // Empty mailbox indicator - do nothing
-            return false
-        }
-        
+
         val meta = clickedItem.itemMeta ?: return false
-        val lore = meta.lore ?: return false
-        
-        // Extract mail ID from lore
+        val lore = meta.legacyLore ?: return false
+
+        // Extract mail ID from lore — items without ID are non-interactive (e.g. empty mailbox indicator)
         val idLine = lore.find { it.startsWith("§8ID: ") }
         val mailId = idLine?.replace("§8ID: ", "")?.toIntOrNull() ?: return false
         

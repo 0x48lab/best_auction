@@ -1,5 +1,8 @@
 package com.hacklab.best_auction.commands
 
+import com.hacklab.best_auction.utils.createLegacyInventory
+import com.hacklab.best_auction.utils.legacyDisplayName
+import com.hacklab.best_auction.utils.legacyLore
 import com.hacklab.best_auction.Main
 import com.hacklab.best_auction.data.AuctionCategory
 import com.hacklab.best_auction.ui.AuctionUI
@@ -18,9 +21,36 @@ import kotlin.random.Random
 
 class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
 
+    /** オークションモジュールが必要なコマンドかチェックし、無効なら通知して true を返す */
+    private fun requireAuction(sender: CommandSender): Boolean {
+        if (!plugin.isAuctionEnabled) {
+            if (sender is Player) {
+                plugin.langManager.sendErrorMessage(sender, "general.auction_disabled")
+            } else {
+                sender.sendMessage(plugin.langManager.getMessage("general.auction_disabled"))
+            }
+            return true
+        }
+        return false
+    }
+
+    /** エコノミーモジュールが必要なコマンドかチェックし、無効なら通知して true を返す */
+    private fun requireEconomy(sender: CommandSender): Boolean {
+        if (!plugin.isEconomyEnabled) {
+            if (sender is Player) {
+                plugin.langManager.sendErrorMessage(sender, "general.economy_disabled")
+            } else {
+                sender.sendMessage(plugin.langManager.getMessage("general.economy_disabled"))
+            }
+            return true
+        }
+        return false
+    }
+
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
         when (args.getOrNull(0)?.lowercase()) {
             "sell", "list" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -46,16 +76,35 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
                 plugin.auctionManager.listItem(sender, price, buyoutPrice)
             }
             
-            "gui", "open", null -> {
+            "gui", "open" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
                 }
-                
+
                 AuctionUI.openMainUI(sender, plugin)
             }
-            
+
+            null -> {
+                // /ah with no args: open auction GUI if enabled, otherwise show help
+                if (plugin.isAuctionEnabled) {
+                    if (sender !is Player) {
+                        sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
+                        return true
+                    }
+                    AuctionUI.openMainUI(sender, plugin)
+                } else {
+                    if (sender is Player) {
+                        sendHelpMessage(sender, label)
+                    } else {
+                        sendHelpMessageConsole(sender, label)
+                    }
+                }
+            }
+
             "bid" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -78,6 +127,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "cancel" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -98,6 +148,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "mail", "mailbox" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -116,6 +167,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "search" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -140,15 +192,17 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "confirm" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
                 }
-                
+
                 plugin.bidHandler.handleConfirmCommand(sender)
             }
             
             "cloud" -> {
+                if (requireAuction(sender)) return true
                 if (!sender.hasPermission("auction.admin")) {
                     if (sender is Player) {
                         sender.sendMessage(plugin.langManager.getMessage("command.no_permission"))
@@ -238,6 +292,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "testdata" -> {
+                if (requireAuction(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -259,6 +314,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
             
             "balance", "bal", "money" -> {
+                if (requireEconomy(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -286,6 +342,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
 
             "pay", "send" -> {
+                if (requireEconomy(sender)) return true
                 if (sender !is Player) {
                     sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
                     return true
@@ -337,6 +394,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             }
 
             "eco", "economy" -> {
+                if (requireEconomy(sender)) return true
                 if (!sender.hasPermission("auction.admin")) {
                     if (sender is Player) {
                         plugin.langManager.sendErrorMessage(sender, "command.no_permission")
@@ -437,6 +495,45 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
                 }
             }
 
+            "history" -> {
+                if (requireAuction(sender)) return true
+                if (sender !is Player) {
+                    sender.sendMessage(plugin.langManager.getMessage("command.only_players"))
+                    return true
+                }
+
+                val isList = args.any { it.lowercase() == "list" }
+
+                if (isList) {
+                    // /ah history list [enchant] - requires item in hand
+                    val item = sender.inventory.itemInMainHand
+                    if (item.type == Material.AIR) {
+                        plugin.langManager.sendErrorMessage(sender, "history.no_item_in_hand")
+                        return true
+                    }
+                    val isEnchant = args.any { it.lowercase() == "enchant" }
+
+                    sender.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                        val history = plugin.auctionManager.getItemHistory(
+                            materialType = item.type.name,
+                            matchEnchantments = isEnchant,
+                            referenceItem = if (isEnchant) item else null
+                        )
+                        sender.server.scheduler.runTask(plugin, Runnable {
+                            sendHistoryChat(sender, item, history, isEnchant)
+                        })
+                    })
+                } else {
+                    // /ah history - open item type catalog GUI
+                    sender.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                        val materials = plugin.auctionManager.getDistinctMaterials()
+                        sender.server.scheduler.runTask(plugin, Runnable {
+                            openHistoryCatalogGUI(sender, materials)
+                        })
+                    })
+                }
+            }
+
             "help" -> {
                 if (sender !is Player) {
                     sendHelpMessageConsole(sender, label)
@@ -459,15 +556,37 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
 
     override fun onTabComplete(sender: CommandSender, command: Command, alias: String, args: Array<out String>): List<String>? {
         if (args.size == 1) {
-            val commands = mutableListOf("sell", "bid", "cancel", "search", "mail", "language", "confirm", "help", "balance", "pay")
+            val commands = mutableListOf<String>()
+            // オークション系コマンド
+            if (plugin.isAuctionEnabled) {
+                commands.addAll(listOf("sell", "bid", "cancel", "search", "mail", "confirm", "history"))
+            }
+            // エコノミー系コマンド
+            if (plugin.isEconomyEnabled) {
+                commands.addAll(listOf("balance", "pay"))
+            }
+            // 共通コマンド
+            commands.addAll(listOf("language", "help"))
             if (sender.hasPermission("auction.admin")) {
-                commands.add("cloud")
-                commands.add("eco")
-                if (plugin.config.getBoolean("debug.enable_debug_commands", false)) {
+                if (plugin.isAuctionEnabled) {
+                    commands.add("cloud")
+                }
+                if (plugin.isEconomyEnabled) {
+                    commands.add("eco")
+                }
+                if (plugin.config.getBoolean("debug.enable_debug_commands", false) && plugin.isAuctionEnabled) {
                     commands.add("testdata")
                 }
             }
             return commands.filter { it.startsWith(args[0].lowercase()) }
+        }
+
+        if (args.size == 2 && args[0].lowercase() == "history") {
+            return listOf("list").filter { it.startsWith(args[1].lowercase()) }
+        }
+
+        if (args.size == 3 && args[0].lowercase() == "history" && args[1].lowercase() == "list") {
+            return listOf("enchant").filter { it.startsWith(args[2].lowercase()) }
         }
 
         if (args.size == 2 && args[0].lowercase() == "cloud") {
@@ -513,37 +632,244 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
 
     private fun sendHelpMessage(player: Player, label: String) {
         plugin.langManager.sendInfoMessage(player, "command.help_header")
-        player.sendMessage("§e/$label §7${plugin.langManager.getMessage(player, "command.help_gui")}")
-        player.sendMessage("§e/$label sell <price> [buyout] §7${plugin.langManager.getMessage(player, "command.help_sell")}")
-        player.sendMessage("§e/$label bid <id> <amount> §7${plugin.langManager.getMessage(player, "command.help_bid")}")
-        player.sendMessage("§e/$label cancel <id> §7${plugin.langManager.getMessage(player, "command.help_cancel")}")
-        player.sendMessage("§e/$label search <name> §7${plugin.langManager.getMessage(player, "command.help_search")}")
-        player.sendMessage("§e/$label mail §7${plugin.langManager.getMessage(player, "command.help_mail")}")
-        player.sendMessage("§e/$label confirm §7${plugin.langManager.getMessage(player, "command.help_confirm")}")
-        player.sendMessage("§e/$label language §7- Change language settings")
-        player.sendMessage("§e/$label balance §7${plugin.langManager.getMessage(player, "economy.help_balance")}")
-        player.sendMessage("§e/$label pay <player> <amount> §7${plugin.langManager.getMessage(player, "economy.help_pay")}")
+        // オークション系コマンド
+        if (plugin.isAuctionEnabled) {
+            player.sendMessage("§e/$label §7${plugin.langManager.getMessage(player, "command.help_gui")}")
+            player.sendMessage("§e/$label sell <price> [buyout] §7${plugin.langManager.getMessage(player, "command.help_sell")}")
+            player.sendMessage("§e/$label bid <id> <amount> §7${plugin.langManager.getMessage(player, "command.help_bid")}")
+            player.sendMessage("§e/$label cancel <id> §7${plugin.langManager.getMessage(player, "command.help_cancel")}")
+            player.sendMessage("§e/$label search <name> §7${plugin.langManager.getMessage(player, "command.help_search")}")
+            player.sendMessage("§e/$label mail §7${plugin.langManager.getMessage(player, "command.help_mail")}")
+            player.sendMessage("§e/$label confirm §7${plugin.langManager.getMessage(player, "command.help_confirm")}")
+            player.sendMessage("§e/$label history §7${plugin.langManager.getMessage(player, "history.help_history")}")
+        }
+        // エコノミー系コマンド
+        if (plugin.isEconomyEnabled) {
+            player.sendMessage("§e/$label balance §7${plugin.langManager.getMessage(player, "economy.help_balance")}")
+            player.sendMessage("§e/$label pay <player> <amount> §7${plugin.langManager.getMessage(player, "economy.help_pay")}")
+        }
+        // 共通コマンド（モジュールに依存しない）
+        player.sendMessage("§e/$label language §7${plugin.langManager.getMessage(player, "command.help_language")}")
         player.sendMessage("§e/$label help §7${plugin.langManager.getMessage(player, "command.help_help")}")
         if (player.hasPermission("auction.admin")) {
-            player.sendMessage("§e/$label eco <give|take|set> <player> <amount> §7${plugin.langManager.getMessage(player, "economy.help_eco")}")
-            player.sendMessage("§e/$label cloud §7- Cloud synchronization management")
-            player.sendMessage("§e/$label testdata [count] §7- Generate test auction data")
+            if (plugin.isEconomyEnabled) {
+                player.sendMessage("§e/$label eco <give|take|set> <player> <amount> §7${plugin.langManager.getMessage(player, "economy.help_eco")}")
+            }
+            if (plugin.isAuctionEnabled) {
+                player.sendMessage("§e/$label cloud §7- Cloud synchronization management")
+                player.sendMessage("§e/$label testdata [count] §7- Generate test auction data")
+            }
         }
     }
     
     private fun sendHelpMessageConsole(sender: CommandSender, label: String) {
         sender.sendMessage("§6=== Best Auction Help (Console) ===")
-        sender.sendMessage("§e/$label cloud §7- Cloud synchronization management")
-        sender.sendMessage("§7  /$label cloud sync [force] - Synchronize auction data")
-        sender.sendMessage("§7  /$label cloud status - Show cloud status")
-        sender.sendMessage("§7  /$label cloud validate - Validate API token")
-        sender.sendMessage("§7  /$label cloud gettoken - Get token URL")
-        sender.sendMessage("§7  /$label cloud settoken <token> - Set API token")
-        sender.sendMessage("§e/$label eco <give|take|set> <player> <amount> §7- Manage player balance (internal economy)")
+        if (plugin.isAuctionEnabled) {
+            sender.sendMessage("§e/$label cloud §7- Cloud synchronization management")
+            sender.sendMessage("§7  /$label cloud sync [force] - Synchronize auction data")
+            sender.sendMessage("§7  /$label cloud status - Show cloud status")
+            sender.sendMessage("§7  /$label cloud validate - Validate API token")
+            sender.sendMessage("§7  /$label cloud gettoken - Get token URL")
+            sender.sendMessage("§7  /$label cloud settoken <token> - Set API token")
+        }
+        if (plugin.isEconomyEnabled) {
+            sender.sendMessage("§e/$label eco <give|take|set> <player> <amount> §7- Manage player balance (internal economy)")
+        }
         sender.sendMessage("§e/$label help §7- Show this help message")
         sender.sendMessage("§7Note: Most auction commands require a player and cannot be used from console.")
     }
     
+    private fun sendHistoryChat(player: Player, item: ItemStack, history: List<com.hacklab.best_auction.managers.AuctionManager.HistoryItem>, isEnchant: Boolean) {
+        val itemName = item.itemMeta?.legacyDisplayName ?: item.type.name.replace("_", " ").lowercase()
+            .split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+        val economy = plugin.getEconomyProvider()
+
+        player.sendMessage("§e━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+        player.sendMessage("§6${plugin.langManager.getMessage(player, "history.header", itemName)}")
+        player.sendMessage("§7${if (isEnchant) plugin.langManager.getMessage(player, "history.filter_enchant") else plugin.langManager.getMessage(player, "history.filter_material")}")
+        player.sendMessage("")
+
+        if (history.isEmpty()) {
+            player.sendMessage("§7${plugin.langManager.getMessage(player, "history.no_results")}")
+        } else {
+            val displayCount = minOf(history.size, 20)
+            history.take(displayCount).forEach { entry ->
+                val listedPrice = ItemUtils.formatPriceWithCurrency(entry.startPrice, economy, plugin)
+                when {
+                    entry.isSold -> {
+                        val soldPrice = ItemUtils.formatPriceWithCurrency(entry.finalPrice, economy, plugin)
+                        player.sendMessage("§a${plugin.langManager.getMessage(player, "history.entry_sold", "${entry.id}", entry.materialType, listedPrice, soldPrice, entry.sellerName)}")
+                    }
+                    entry.isActive -> {
+                        player.sendMessage("§e${plugin.langManager.getMessage(player, "history.entry_active", "${entry.id}", entry.materialType, listedPrice, entry.sellerName)}")
+                    }
+                    else -> {
+                        player.sendMessage("§7${plugin.langManager.getMessage(player, "history.entry_expired", "${entry.id}", entry.materialType, listedPrice, entry.sellerName)}")
+                    }
+                }
+            }
+            if (history.size > displayCount) {
+                player.sendMessage("§7${plugin.langManager.getMessage(player, "history.more_entries", "${history.size - displayCount}")}")
+            }
+        }
+        player.sendMessage("§e━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
+    }
+
+    fun openHistoryCatalogFromUI(player: Player, materials: List<Pair<String, ItemStack?>>) {
+        openHistoryCatalogGUI(player, materials)
+    }
+
+    private fun openHistoryCatalogGUI(player: Player, materials: List<Pair<String, ItemStack?>>) {
+        val catalogTitle = plugin.langManager.getMessage(player, "history.gui_title")
+        val inventory = createLegacyInventory(null, 54, "§6$catalogTitle")
+
+        val displayCount = minOf(materials.size, 45)
+        materials.take(displayCount).forEachIndexed { index, (materialName, sampleItem) ->
+            val displayItem = sampleItem?.clone() ?: ItemStack(Material.BARRIER)
+            val meta = displayItem.itemMeta!!
+            val readableName = materialName.replace("_", " ").lowercase()
+                .split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+            meta.legacyDisplayName = "§e$readableName"
+            meta.legacyLore = listOf(
+                "§7${plugin.langManager.getMessage(player, "ui.click_to_browse")}"
+            )
+            displayItem.itemMeta = meta
+            inventory.setItem(index, displayItem)
+        }
+
+        // Back button (slot 53)
+        val backItem = ItemStack(Material.ARROW)
+        val backMeta = backItem.itemMeta!!
+        backMeta.legacyDisplayName = "§c" + plugin.langManager.getMessage(player, "ui.back")
+        backItem.itemMeta = backMeta
+        inventory.setItem(53, backItem)
+
+        // Store catalog data for click handling
+        historyCatalogData[player.name] = materials.take(displayCount)
+
+        player.openInventory(inventory)
+    }
+
+    private fun openHistoryDetailGUI(player: Player, item: ItemStack, history: List<com.hacklab.best_auction.managers.AuctionManager.HistoryItem>, isEnchant: Boolean) {
+        val itemName = item.itemMeta?.legacyDisplayName ?: item.type.name.replace("_", " ").lowercase()
+            .split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+        val detailTitle = "${plugin.langManager.getMessage(player, "history.gui_title")}: $itemName"
+        val inventory = createLegacyInventory(null, 54, "§6$detailTitle")
+        val economy = plugin.getEconomyProvider()
+
+        val displayCount = minOf(history.size, 45)
+        history.take(displayCount).forEachIndexed { index, entry ->
+            val displayItem = entry.itemStack?.clone() ?: ItemStack(Material.BARRIER)
+            val meta = displayItem.itemMeta!!
+
+            val lore = mutableListOf<String>()
+            lore.add("§7${plugin.langManager.getMessage(player, "history.listed_price", ItemUtils.formatPriceWithCurrency(entry.startPrice, economy, plugin))}")
+
+            when {
+                entry.isSold -> {
+                    lore.add("§a${plugin.langManager.getMessage(player, "history.sold_price", ItemUtils.formatPriceWithCurrency(entry.finalPrice, economy, plugin))}")
+                    lore.add("§a§l${plugin.langManager.getMessage(player, "history.status_sold")}")
+                }
+                entry.isActive -> {
+                    lore.add("§e§l${plugin.langManager.getMessage(player, "history.status_active")}")
+                }
+                else -> {
+                    lore.add("§c§l${plugin.langManager.getMessage(player, "history.status_expired")}")
+                }
+            }
+
+            lore.add("§7${plugin.langManager.getMessage(player, "ui.seller")}: §f${entry.sellerName}")
+            lore.add("§7${ItemUtils.formatDate(entry.createdAt, plugin)}")
+
+            meta.legacyLore = lore
+            displayItem.itemMeta = meta
+            inventory.setItem(index, displayItem)
+        }
+
+        // Filter toggle button (slot 49)
+        val filterItem = ItemStack(if (isEnchant) Material.ENCHANTED_BOOK else Material.BOOK)
+        val filterMeta = filterItem.itemMeta!!
+        filterMeta.legacyDisplayName = "§e${if (isEnchant) plugin.langManager.getMessage(player, "history.filter_enchant") else plugin.langManager.getMessage(player, "history.filter_material")}"
+        filterMeta.legacyLore = listOf("§7${plugin.langManager.getMessage(player, "history.click_to_toggle_filter")}")
+        filterItem.itemMeta = filterMeta
+        inventory.setItem(49, filterItem)
+
+        // Back button (slot 53) → back to catalog
+        val backItem = ItemStack(Material.ARROW)
+        val backMeta = backItem.itemMeta!!
+        backMeta.legacyDisplayName = "§c" + plugin.langManager.getMessage(player, "ui.back")
+        backItem.itemMeta = backMeta
+        inventory.setItem(53, backItem)
+
+        historySessionData[player.name] = HistorySession(item, isEnchant)
+
+        player.openInventory(inventory)
+    }
+
+    private data class HistorySession(val item: ItemStack, val isEnchant: Boolean)
+    private val historySessionData = mutableMapOf<String, HistorySession>()
+    private val historyCatalogData = mutableMapOf<String, List<Pair<String, ItemStack?>>>()
+
+    fun handleHistoryClick(player: Player, slot: Int, title: String, plugin: Main) {
+        val catalogTitle = plugin.langManager.getMessage(player, "history.gui_title")
+        val isCatalog = title == "§6$catalogTitle"
+
+        if (isCatalog) {
+            // Catalog GUI
+            when (slot) {
+                in 0..44 -> {
+                    val catalog = historyCatalogData[player.name] ?: return
+                    if (slot < catalog.size) {
+                        val (materialName, sampleItem) = catalog[slot]
+                        player.closeInventory()
+
+                        player.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                            val history = plugin.auctionManager.getItemHistory(materialName)
+                            player.server.scheduler.runTask(plugin, Runnable {
+                                openHistoryDetailGUI(player, sampleItem ?: ItemStack(Material.BARRIER), history, false)
+                            })
+                        })
+                    }
+                }
+                53 -> {
+                    player.closeInventory()
+                    AuctionUI.openMainUI(player, plugin)
+                }
+            }
+        } else {
+            // Detail GUI
+            when (slot) {
+                49 -> {
+                    // Toggle filter
+                    val session = historySessionData[player.name] ?: return
+                    val newEnchant = !session.isEnchant
+                    player.closeInventory()
+
+                    player.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                        val history = plugin.auctionManager.getItemHistory(
+                            materialType = session.item.type.name,
+                            matchEnchantments = newEnchant,
+                            referenceItem = if (newEnchant) session.item else null
+                        )
+                        player.server.scheduler.runTask(plugin, Runnable {
+                            openHistoryDetailGUI(player, session.item, history, newEnchant)
+                        })
+                    })
+                }
+                53 -> {
+                    // Back to catalog
+                    player.closeInventory()
+                    player.server.scheduler.runTaskAsynchronously(plugin, Runnable {
+                        val materials = plugin.auctionManager.getDistinctMaterials()
+                        player.server.scheduler.runTask(plugin, Runnable {
+                            openHistoryCatalogGUI(player, materials)
+                        })
+                    })
+                }
+            }
+        }
+    }
+
     private fun generateTestData(player: Player, count: Int) {
         player.sendMessage("§aGenerating $count test auction items...")
         
@@ -581,7 +907,7 @@ class AuctionCommand(private val plugin: Main) : CommandExecutor, TabCompleter {
             // Add some variety to item names
             if (Random.nextBoolean()) {
                 val adjectives = listOf("Legendary", "Rare", "Epic", "Magical", "Ancient", "Cursed", "Blessed")
-                meta.setDisplayName("§6${adjectives.random()} ${material.name.replace("_", " ").lowercase().split(" ").joinToString(" ") { word -> word.replaceFirstChar(Char::uppercase) }}")
+                meta.legacyDisplayName = "§6${adjectives.random()} ${material.name.replace("_", " ").lowercase().split(" ").joinToString(" ") { word -> word.replaceFirstChar(Char::uppercase) }}"
             }
             
             itemStack.itemMeta = meta

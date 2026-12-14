@@ -17,6 +17,7 @@ command:
   help_mail: "- メールボックスを開く"
   help_confirm: "- キャンセルや即決を確認実行"
   help_help: "- このヘルプを表示"
+  help_language: "- 言語設定を変更"
 
 # Auction System (オークションシステム)
 auction:
@@ -62,6 +63,12 @@ auction:
   cannot_auction_air: "空気は出品できません！"
   items_individual_or_full_stack: "アイテムは1個または最大スタック数でのみ出品できます！"
   enchanted_items_full_durability: "エンチャントされたアイテムは耐久値が満タンである必要があります！"
+  auction_won_mail: "オークションで落札しました！"
+  auction_expired_notification: "オークションが期限切れになりました。アイテムをメールボックスに送信しました。"
+  bid_refunded: "入札していたオークションが終了しました。入札額 {0} が返金されました。"
+  serialization_failed: "このアイテムはデータの保存に失敗したため出品できません。管理者にお問い合わせください。"
+  sale_item_lost: "アイテムデータの破損により取引が失敗しました。支払い金額は返金されました。"
+  sale_item_lost_seller: "アイテムデータの破損により取引が失敗しました。売却を完了できませんでした。"
 
 # Mail System (メールシステム)
 mail:
@@ -78,6 +85,8 @@ mail:
   mail_outbid: "上回る入札がありました - 払い戻し"
   mail_sold: "あなたのアイテムが売れました"
   mail_cancelled: "オークションキャンセル - アイテム返却"
+  mailbox_empty: "メールボックスは空です。"
+  mail_restore_failed: "アイテムの復元に失敗しました！"
 
 # UI (ユーザーインターフェース)
 ui:
@@ -143,6 +152,7 @@ ui:
   language_change_failed: "言語の変更に失敗しました"
   settings: "設定"
   click_to_search: "クリックしてアイテムを検索"
+  search_cancelled: "検索をキャンセルしました。"
   click_to_open_mail: "クリックしてメールボックスを開く"
   click_to_view_listings: "クリックして出品中のアイテムを表示"
   click_to_settings: "クリックして設定を開く"
@@ -170,6 +180,28 @@ category:
   enchantments: "エンチャント"
   others: "その他"
 
+# History (取引履歴)
+history:
+  header: "=== 取引履歴: {0} ==="
+  filter_material: "フィルタ: 同じアイテム種類"
+  filter_enchant: "フィルタ: 同じエンチャント"
+  no_results: "このアイテムの取引履歴はありません。"
+  no_item_in_hand: "取引履歴を調べるアイテムを手に持ってください！"
+  entry_sold: "#{0} | {1} | 出品: {2} | 落札: {3} | 出品者: {4}"
+  entry_expired: "#{0} | {1} | 出品: {2} | 期限切れ | 出品者: {3}"
+  entry_cancelled: "#{0} | {1} | 出品: {2} | キャンセル | 出品者: {3}"
+  entry_active: "#{0} | {1} | 出品: {2} | 出品中 | 出品者: {3}"
+  status_sold: "落札済み"
+  status_expired: "期限切れ"
+  status_cancelled: "キャンセル"
+  status_active: "出品中"
+  click_to_toggle_filter: "クリックでフィルタを切り替え"
+  gui_title: "取引履歴"
+  listed_price: "出品価格: {0}"
+  sold_price: "落札価格: {0}"
+  more_entries: "... 他 {0} 件"
+  help_history: "- 手に持っているアイテムの取引履歴を表示"
+
 # General (一般)
 general:
   enabled: "Best Auction プラグインが有効になりました！"
@@ -185,6 +217,8 @@ general:
   player_not_found: "プレイヤーが見つかりません！"
   permission_denied: "この操作を行う権限がありません！"
   feature_disabled: "この機能は現在無効になっています！"
+  auction_disabled: "オークション機能は無効になっています。"
+  economy_disabled: "エコノミー機能は無効になっています。"
   unknown_error: "不明なエラーが発生しました！"
   no_pending_confirmation: "実行待ちの確認はありません。"
   debug_commands_disabled: "デバッグコマンドは無効です。設定で有効にしてください: debug.enable_debug_commands"

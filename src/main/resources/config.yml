@@ -1,5 +1,16 @@
 # Best Auction Configuration
 
+# Module Settings
+# Enable/disable individual modules
+modules:
+  # Auction module (listing, bidding, mail, cloud sync)
+  auction:
+    enabled: true
+
+  # Economy module (internal economy, /balance, /pay, Vault integration)
+  economy:
+    enabled: true
+
 # Language Settings
 # Available languages: en, ja
 language: "ja"
@@ -51,6 +62,18 @@ economy:
   internal:
     # Starting balance for new players
     starting_balance: 1000
+
+  # Cross-server economy database (Velocity対応)
+  # MySQL/MariaDBを設定すると、残高データを複数サーバーで共有可能
+  # 未設定の場合はメインDB（SQLite）に保存
+  database:
+    type: "sqlite"  # sqlite, mysql
+    host: "localhost"
+    port: 3306
+    database: "best_auction_economy"
+    username: ""
+    password: ""
+    max_pool_size: 5
 
   # Register shortcut commands (/balance, /pay, /money)
   # Only works when using internal economy (not with external economy plugins)

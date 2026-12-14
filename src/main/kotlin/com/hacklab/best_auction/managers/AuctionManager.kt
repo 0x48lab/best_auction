@@ -1,5 +1,6 @@
 package com.hacklab.best_auction.managers
 
+import com.hacklab.best_auction.utils.legacyDisplayName
 import com.hacklab.best_auction.Main
 import com.hacklab.best_auction.data.AuctionCategory
 import com.hacklab.best_auction.data.AuctionEventData
@@ -63,59 +64,75 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
         val durationHours = plugin.config.getInt("auction.default_duration", 228)
         val createdAt = LocalDateTime.now()
         val expiresAt = createdAt.plusHours(durationHours.toLong())
-        
+
         plugin.logger.info("Listing item: ${item.type.name} -> Category: ${category.name}")
         if (item.itemMeta?.hasDisplayName() == true) {
-            plugin.logger.info("Item has custom name: ${item.itemMeta?.displayName}")
+            plugin.logger.info("Item has custom name: ${item.itemMeta?.legacyDisplayName}")
         }
         if (item.itemMeta?.hasEnchants() == true) {
             plugin.logger.info("Item has enchantments: ${item.itemMeta?.enchants?.keys?.map { it.key }}")
         }
-        
+        if (item.itemMeta?.persistentDataContainer?.keys?.isNotEmpty() == true) {
+            plugin.logger.info("Item has PDC keys: ${item.itemMeta?.persistentDataContainer?.keys?.map { it.key }}")
+        }
+
+        // 出品前にシリアライゼーションを検証（空文字 = 失敗）
+        val serializedData = ItemUtils.serializeItemStack(processedItem)
+        if (serializedData.isBlank()) {
+            plugin.logger.severe("[LIST BLOCKED] Serialization failed for item: ${item.type.name} from player ${player.name}. " +
+                "Item NOT listed to prevent data loss.")
+            player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.serialization_failed")}")
+            return false
+        }
+
+        // Withdraw fee BEFORE inserting into database
+        if (!economy.withdrawPlayer(player, fee.toDouble())) {
+            player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.listing_fee_failed")}")
+            return false
+        }
+
         return transaction {
             try {
                 val auctionId = AuctionItems.insert {
                     it[AuctionItems.sellerUuid] = player.uniqueId.toString()
                     it[AuctionItems.sellerName] = player.name
-                    it[AuctionItems.itemData] = ItemUtils.serializeItemStack(processedItem)
+                    it[AuctionItems.itemData] = serializedData
                     it[AuctionItems.startPrice] = startPrice
                     it[AuctionItems.buyoutPrice] = buyoutPrice
                     it[AuctionItems.currentPrice] = startPrice
                     it[AuctionItems.category] = category.name
+                    it[AuctionItems.materialType] = item.type.name
                     it[AuctionItems.listingFee] = fee
                     it[AuctionItems.createdAt] = createdAt
                     it[AuctionItems.expiresAt] = expiresAt
                     it[AuctionItems.quantity] = item.amount
                 } get AuctionItems.id
-                
-                if (economy.withdrawPlayer(player, fee.toDouble())) {
-                    player.inventory.setItemInMainHand(null)
-                    player.sendMessage("§a${plugin.langManager.getMessage(player, "auction.item_listed", "${auctionId.value}")}")
-                    player.sendMessage("§7${plugin.langManager.getMessage(player, "auction.listing_fee", "${ItemUtils.formatPriceWithCurrency(fee, economy, plugin)}")}")
-                    player.sendMessage("§7${plugin.langManager.getMessage(player, "auction.expires_at", ItemUtils.formatDate(expiresAt, plugin))}")
-                    
-                    // Send cloud event
-                    val eventData = AuctionEventData.createItemListedEvent(
-                        serverId = plugin.config.getString("cloud.server_id", "default-server")!!,
-                        auctionId = auctionId.value,
-                        sellerUuid = player.uniqueId.toString(),
-                        sellerName = player.name,
-                        itemName = processedItem.itemMeta?.displayName ?: processedItem.type.name,
-                        itemType = processedItem.type.name,
-                        quantity = processedItem.amount,
-                        startPrice = startPrice,
-                        buyoutPrice = buyoutPrice,
-                        createdAt = createdAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
-                        expiresAt = expiresAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
-                    )
-                    cloudEventManager.sendEvent(eventData)
-                    
-                    true
-                } else {
-                    player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.listing_fee_failed")}")
-                    false
-                }
+
+                player.inventory.setItemInMainHand(null)
+                player.sendMessage("§a${plugin.langManager.getMessage(player, "auction.item_listed", "${auctionId.value}")}")
+                player.sendMessage("§7${plugin.langManager.getMessage(player, "auction.listing_fee", "${ItemUtils.formatPriceWithCurrency(fee, economy, plugin)}")}")
+                player.sendMessage("§7${plugin.langManager.getMessage(player, "auction.expires_at", ItemUtils.formatDate(expiresAt, plugin))}")
+
+                // Send cloud event
+                val eventData = AuctionEventData.createItemListedEvent(
+                    serverId = plugin.config.getString("cloud.server_id", "default-server")!!,
+                    auctionId = auctionId.value,
+                    sellerUuid = player.uniqueId.toString(),
+                    sellerName = player.name,
+                    itemName = processedItem.itemMeta?.legacyDisplayName ?: processedItem.type.name,
+                    itemType = processedItem.type.name,
+                    quantity = processedItem.amount,
+                    startPrice = startPrice,
+                    buyoutPrice = buyoutPrice,
+                    createdAt = createdAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME),
+                    expiresAt = expiresAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                )
+                cloudEventManager.sendEvent(eventData)
+
+                true
             } catch (e: Exception) {
+                // DB insert failed — refund the fee
+                economy.depositPlayer(player, fee.toDouble())
                 plugin.logger.warning("Failed to list item: ${e.message}")
                 player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.listing_failed")}")
                 false
@@ -154,7 +171,11 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
             val isBuyout = buyoutPrice != null && bidAmount >= buyoutPrice
             
             if (isBuyout) {
-                completeSale(itemId, player.uniqueId, player.name, buyoutPrice!!)
+                if (!economy.withdrawPlayer(player, buyoutPrice!!.toDouble())) {
+                    player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.withdraw_failed")}")
+                    return@transaction false
+                }
+                completeSale(itemId, player.uniqueId, player.name, buyoutPrice)
                 player.sendMessage("§a${plugin.langManager.getMessage(player, "auction.buyout_success")}")
                 
                 // Send cloud event for buyout (treated as ITEM_SOLD)
@@ -287,7 +308,7 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
                 .mapNotNull { row ->
                     val item = ItemUtils.deserializeItemStack(row[AuctionItems.itemData])
                     if (item != null) {
-                        val itemName = item.itemMeta?.displayName ?: item.type.name
+                        val itemName = item.itemMeta?.legacyDisplayName ?: item.type.name
                         if (searchTerm == null || itemName.contains(searchTerm, ignoreCase = true)) {
                             AuctionItem(
                                 id = row[AuctionItems.id].value,
@@ -345,18 +366,40 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
             val sellerUuid = UUID.fromString(auctionItem[AuctionItems.sellerUuid])
             val sellerName = auctionItem[AuctionItems.sellerName]
             val item = ItemUtils.deserializeItemStack(auctionItem[AuctionItems.itemData])
-            
-            if (item != null) {
-                plugin.mailManager.sendMail(buyerUuid, buyerName, item, "Auction purchase")
-                
-                val seller = plugin.server.getOfflinePlayer(sellerUuid)
-                economy.depositPlayer(seller, price.toDouble())
-                
-                if (seller.isOnline) {
-                    seller.player?.sendMessage("§a${plugin.langManager.getMessage(seller.player!!, "auction.item_sold", "${ItemUtils.formatPriceWithCurrency(price, economy, plugin)}")}")
+
+            if (item == null) {
+                // アイテムのデシリアライズに失敗 → 買い手に全額返金、売買を中止
+                plugin.logger.severe("[SALE FAILED] Item deserialization failed for auction $itemId! " +
+                    "Refunding buyer $buyerName ($buyerUuid) amount: $price")
+                val buyer = plugin.server.getOfflinePlayer(buyerUuid)
+                economy.depositPlayer(buyer, price.toDouble())
+
+                val onlineBuyer = plugin.server.getPlayer(buyerUuid)
+                onlineBuyer?.sendMessage("§c${plugin.langManager.getMessage(onlineBuyer, "auction.sale_item_lost")}")
+
+                val seller = plugin.server.getPlayer(sellerUuid)
+                seller?.sendMessage("§c${plugin.langManager.getMessage(seller, "auction.sale_item_lost_seller")}")
+
+                // オークションを異常終了としてマーク（soldにはしない）
+                AuctionItems.update({ AuctionItems.id eq itemId }) {
+                    it[AuctionItems.isActive] = false
                 }
+                return@transaction
             }
-            
+
+            plugin.mailManager.sendMail(buyerUuid, buyerName, item, plugin.langManager.getMessage("auction.auction_won_mail"))
+
+            val taxRate = plugin.config.getDouble("auction.tax_rate", 0.03)
+            val tax = (price * taxRate).toLong()
+            val sellerPayout = price - tax
+
+            val seller = plugin.server.getOfflinePlayer(sellerUuid)
+            economy.depositPlayer(seller, sellerPayout.toDouble())
+
+            if (seller.isOnline) {
+                seller.player?.sendMessage("§a${plugin.langManager.getMessage(seller.player!!, "auction.item_sold", "${ItemUtils.formatPriceWithCurrency(sellerPayout, economy, plugin)}")}")
+            }
+
             AuctionItems.update({ AuctionItems.id eq itemId }) {
                 it[AuctionItems.isActive] = false
                 it[AuctionItems.isSold] = true
@@ -450,9 +493,9 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
                     it[AuctionItems.isActive] = false
                 }
                 
-                // Delete all bids (if any)
-                // Note: We don't delete bids here as refunds are already processed above
-                
+                // Delete all bids after refunds are processed
+                Bids.deleteWhere { Bids.auctionItem eq auctionId }
+
                 player.sendMessage(plugin.langManager.getMessage(player, "auction.auction_cancelled"))
                 plugin.logger.info("Successfully cancelled auction ID: $auctionId for player ${player.name}")
                 
@@ -644,6 +687,98 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
         }
     }
 
+    data class HistoryItem(
+        val id: Int,
+        val sellerName: String,
+        val startPrice: Long,
+        val finalPrice: Long,
+        val isSold: Boolean,
+        val isActive: Boolean,
+        val createdAt: LocalDateTime,
+        val materialType: String,
+        val itemStack: ItemStack?
+    )
+
+    fun getItemHistory(materialType: String, matchEnchantments: Boolean = false, referenceItem: ItemStack? = null): List<HistoryItem> {
+        return transaction {
+            var query = AuctionItems.select { AuctionItems.materialType eq materialType }
+
+            // Also check legacy data where materialType might be empty
+            if (materialType.isNotEmpty()) {
+                query = AuctionItems.select {
+                    (AuctionItems.materialType eq materialType) or
+                    (AuctionItems.materialType eq "")
+                }
+            }
+
+            query.orderBy(AuctionItems.createdAt to SortOrder.DESC)
+                .mapNotNull { row ->
+                    val item = ItemUtils.deserializeItemStack(row[AuctionItems.itemData])
+
+                    // For legacy data without materialType, check material match
+                    val storedMaterialType = row[AuctionItems.materialType]
+                    if (storedMaterialType.isEmpty() && item != null && item.type.name != materialType) {
+                        return@mapNotNull null
+                    }
+
+                    // Enchantment filter
+                    if (matchEnchantments && referenceItem != null && item != null) {
+                        val refEnchants = referenceItem.enchantments
+                        val itemEnchants = item.enchantments
+                        if (refEnchants != itemEnchants) {
+                            return@mapNotNull null
+                        }
+                    }
+
+                    HistoryItem(
+                        id = row[AuctionItems.id].value,
+                        sellerName = row[AuctionItems.sellerName],
+                        startPrice = row[AuctionItems.startPrice],
+                        finalPrice = row[AuctionItems.currentPrice],
+                        isSold = row[AuctionItems.isSold],
+                        isActive = row[AuctionItems.isActive],
+                        createdAt = row[AuctionItems.createdAt],
+                        materialType = materialType,
+                        itemStack = item
+                    )
+                }
+        }
+    }
+
+    fun getDistinctMaterials(): List<Pair<String, ItemStack?>> {
+        return transaction {
+            val seen = mutableSetOf<String>()
+            val results = mutableListOf<Pair<String, ItemStack?>>()
+
+            AuctionItems.select { AuctionItems.materialType neq "" }
+                .orderBy(AuctionItems.createdAt to SortOrder.DESC)
+                .forEach { row ->
+                    val mat = row[AuctionItems.materialType]
+                    if (mat !in seen) {
+                        seen.add(mat)
+                        val item = ItemUtils.deserializeItemStack(row[AuctionItems.itemData])
+                        results.add(Pair(mat, item))
+                    }
+                }
+
+            // Legacy data without materialType
+            AuctionItems.select { AuctionItems.materialType eq "" }
+                .orderBy(AuctionItems.createdAt to SortOrder.DESC)
+                .forEach { row ->
+                    val item = ItemUtils.deserializeItemStack(row[AuctionItems.itemData])
+                    if (item != null) {
+                        val mat = item.type.name
+                        if (mat !in seen) {
+                            seen.add(mat)
+                            results.add(Pair(mat, item))
+                        }
+                    }
+                }
+
+            results
+        }
+    }
+
     // Test data generation method
     fun createAuctionItem(
         sellerUuid: UUID,
@@ -666,6 +801,7 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
                     it[AuctionItems.buyoutPrice] = buyoutPrice
                     it[AuctionItems.currentPrice] = currentPrice
                     it[AuctionItems.category] = category
+                    it[AuctionItems.materialType] = itemStack.type.name
                     it[AuctionItems.listingFee] = 0L // No fee for test data
                     it[AuctionItems.expiresAt] = expiresAt
                     it[AuctionItems.quantity] = itemStack.amount
