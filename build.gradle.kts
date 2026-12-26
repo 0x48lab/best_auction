@@ -19,6 +19,7 @@ repositories {
 }
 
 dependencies {
+    testImplementation(kotlin("test"))
     compileOnly("io.papermc.paper:paper-api:1.21.10-R0.1-SNAPSHOT")
     compileOnly("com.github.MilkBowl:VaultAPI:1.7") {
         exclude(group = "org.bukkit", module = "bukkit")

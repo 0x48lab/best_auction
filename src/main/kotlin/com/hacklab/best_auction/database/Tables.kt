@@ -71,3 +71,10 @@ object PlayerBalances : IntIdTable("player_balances") {
     val balance = long("balance").default(0)
     val updatedAt = datetime("updated_at").default(LocalDateTime.now())
 }
+/** Settlement credits are retained until the economy confirms payment. */
+internal object AuctionCredits : IntIdTable("auction_credits") {
+    val auctionId = integer("auction_id")
+    val recipient = varchar("recipient", 36)
+    val amount = long("amount")
+    val processing = bool("processing").default(false)
+}

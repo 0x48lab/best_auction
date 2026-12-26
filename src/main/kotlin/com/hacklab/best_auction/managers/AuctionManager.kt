@@ -5,10 +5,10 @@ import com.hacklab.best_auction.Main
 import com.hacklab.best_auction.data.AuctionCategory
 import com.hacklab.best_auction.data.AuctionEventData
 import com.hacklab.best_auction.data.AuctionItem
-import com.hacklab.best_auction.data.Bid
 import com.hacklab.best_auction.database.AuctionItems
 import com.hacklab.best_auction.database.Bids
 import com.hacklab.best_auction.economy.EconomyProvider
+import com.hacklab.best_auction.economy.InternalEconomy
 import com.hacklab.best_auction.utils.ItemUtils
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -125,9 +125,14 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
     }
     
     fun placeBid(player: Player, itemId: Int, bidAmount: Long): Boolean {
-        return transaction {
-            val auctionItem = AuctionItems.select { AuctionItems.id eq itemId and AuctionItems.isActive }
-                .singleOrNull()
+        var settlement: Settlement? = null
+        var withdrawn = 0L
+        val applyBid: Transaction.() -> Boolean = transaction@{
+            repetitionAttempts = 1
+            val auctionItem = AuctionItems.select {
+                (AuctionItems.id eq itemId) and AuctionItems.isActive and not(AuctionItems.isSold) and
+                    (AuctionItems.expiresAt greater LocalDateTime.now())
+            }.singleOrNull()
             
             if (auctionItem == null) {
                 player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.item_not_found")}")
@@ -164,43 +169,16 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
                     return@transaction false
                 }
                 
+                check(ItemUtils.deserializeItemStack(auctionItem[AuctionItems.itemData]) != null) {
+                    "Cannot restore item for auction $itemId"
+                }
+                settlement = settleAuction(auctionItem, Purchase(player.uniqueId, player.name, buyoutPrice))
                 if (amountToPay > 0 && !economy.withdrawPlayer(player, amountToPay.toDouble())) {
+                    rollback()
                     player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.withdraw_failed")}")
                     return@transaction false
                 }
-                
-                // Refund other bidders on this auction
-                val otherBids = Bids.select { 
-                    (Bids.auctionItem eq itemId) and 
-                    (Bids.bidderUuid neq player.uniqueId.toString())
-                }.map { 
-                    Triple(
-                        UUID.fromString(it[Bids.bidderUuid]),
-                        it[Bids.bidderName],
-                        it[Bids.bidAmount]
-                    )
-                }
-                
-                otherBids.forEach { (bidderUuid, _, amount) ->
-                    val offlinePlayer = plugin.server.getOfflinePlayer(bidderUuid)
-                    if (economy.hasAccount(offlinePlayer)) {
-                        economy.depositPlayer(offlinePlayer, amount.toDouble())
-                    }
-                    val onlineBidder = plugin.server.getPlayer(bidderUuid)
-                    if (onlineBidder?.isOnline == true) {
-                        val item = ItemUtils.deserializeItemStack(auctionItem[AuctionItems.itemData])
-                        val displayName = item?.itemMeta?.displayName ?: item?.type?.name ?: "Item"
-                        onlineBidder.sendMessage(
-                            plugin.langManager.getMessage(onlineBidder, "auction.outbid", displayName)
-                        )
-                    }
-                }
-                
-                // Clear all bids for this auction item
-                Bids.deleteWhere { Bids.auctionItem eq itemId }
-                
-                completeSale(itemId, player.uniqueId, player.name, buyoutPrice, wasBuyout = true)
-                player.sendMessage("§a${plugin.langManager.getMessage(player, "auction.buyout_success")}")
+                withdrawn = amountToPay
             } else {
                 if (!economy.has(player, bidAmount.toDouble())) {
                     player.sendMessage("§c${plugin.langManager.getMessage(player, "auction.not_enough_money")}")
@@ -265,6 +243,24 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
             
             true
         }
+        val success = try {
+            transaction(statement = applyBid)
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not place bid on auction $itemId: ${e.message}")
+            if (withdrawn > 0 && economy !is InternalEconomy) {
+                if (!economy.depositPlayer(player, withdrawn.toDouble())) {
+                    plugin.logger.severe("Failed to restore $withdrawn to ${player.uniqueId} for auction $itemId")
+                }
+            }
+            plugin.langManager.sendErrorMessage(player, "general.unknown_error")
+            return false
+        }
+        if (success) settlement?.let {
+            deliverCredits(it.id)
+            notifySettlement(it)
+            plugin.langManager.sendSuccessMessage(player, "auction.buyout_success")
+        }
+        return success
     }
     
     fun cancelListing(player: Player, itemId: Int): Boolean {
@@ -273,7 +269,8 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
                 AuctionItems.id eq itemId and 
                 (AuctionItems.sellerUuid eq player.uniqueId.toString()) and
                 AuctionItems.isActive and
-                not(AuctionItems.isSold)
+                not(AuctionItems.isSold) and
+                (AuctionItems.expiresAt greater LocalDateTime.now())
             }.singleOrNull()
             
             if (auctionItem == null) {
@@ -372,42 +369,46 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
         }
     }
     
-    private fun completeSale(itemId: Int, buyerUuid: UUID, buyerName: String, price: Long, wasBuyout: Boolean = false) {
-        transaction {
-            val auctionItem = AuctionItems.select { AuctionItems.id eq itemId }.single()
-            val sellerUuid = UUID.fromString(auctionItem[AuctionItems.sellerUuid])
-            val sellerName = auctionItem[AuctionItems.sellerName]
-            val item = ItemUtils.deserializeItemStack(auctionItem[AuctionItems.itemData])
-            
-            if (item != null) {
-                plugin.mailManager.sendMail(buyerUuid, buyerName, item, "Auction purchase")
-                
-                val seller = plugin.server.getOfflinePlayer(sellerUuid)
-                economy.depositPlayer(seller, price.toDouble())
-                
-                if (seller.isOnline) {
-                    seller.player?.sendMessage("§a${plugin.langManager.getMessage(seller.player!!, "auction.item_sold", "${ItemUtils.formatPriceWithCurrency(price, economy, plugin)}")}")
-                }
+    internal fun expireAuctions() {
+        val now = LocalDateTime.now()
+        for (id in expiredAuctionIds(now)) {
+            try {
+                val result = settleExpired(id, now) { ItemUtils.deserializeItemStack(it) != null }
+                if (result != null) notifySettlement(result)
+            } catch (e: Exception) {
+                plugin.logger.warning("Could not settle expired auction $id: ${e.message}")
             }
-            
-            AuctionItems.update({ AuctionItems.id eq itemId }) {
-                it[AuctionItems.isActive] = false
-                it[AuctionItems.isSold] = true
-            }
-            
-            // Send cloud event for item sold
-            val eventData = AuctionEventData.createItemSoldEvent(
-                serverId = plugin.config.getString("cloud.server_id", "default-server")!!,
-                auctionId = itemId,
-                sellerUuid = sellerUuid.toString(),
-                sellerName = sellerName,
-                buyerUuid = buyerUuid.toString(),
-                buyerName = buyerName,
-                finalPrice = price,
-                wasBuyout = wasBuyout
-            )
-            cloudEventManager.sendEvent(eventData)
         }
+        deliverCredits()
+    }
+
+    private fun deliverCredits(auction: Int? = null) {
+        payCredits(auction, economy is InternalEconomy, { recipient, amount ->
+            economy.depositPlayer(plugin.server.getOfflinePlayer(recipient), amount.toDouble())
+        }, plugin.logger::warning)
+    }
+
+    private fun notifySettlement(sale: Settlement) {
+        val buyer = sale.buyer
+        val seller = plugin.server.getPlayer(sale.seller)
+        if (buyer == null) {
+            if (seller != null) plugin.langManager.sendInfoMessage(seller, "mail.mail_expired")
+            return
+        }
+        if (seller != null) {
+            plugin.langManager.sendSuccessMessage(seller, "auction.item_sold",
+                ItemUtils.formatPriceWithCurrency(buyer.price, economy, plugin))
+        }
+        if (!sale.buyout) plugin.server.getPlayer(buyer.uuid)?.let {
+            plugin.langManager.sendSuccessMessage(it, "auction.auction_won", "#${sale.id}")
+        }
+        sale.refunded.forEach { uuid ->
+            plugin.server.getPlayer(uuid)?.let { plugin.langManager.sendInfoMessage(it, "auction.outbid", "#${sale.id}") }
+        }
+        cloudEventManager.sendEvent(AuctionEventData.createItemSoldEvent(
+            plugin.config.getString("cloud.server_id", "default-server")!!, sale.id,
+            sale.seller.toString(), sale.sellerName, buyer.uuid.toString(), buyer.name, buyer.price, sale.buyout
+        ))
     }
     
     fun cancelAuction(player: Player, auctionId: Int): Boolean {
@@ -418,7 +419,8 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
                 val auctionRow = AuctionItems.select { 
                     AuctionItems.id eq auctionId and 
                     (AuctionItems.isActive eq true) and 
-                    (AuctionItems.isSold eq false)
+                    (AuctionItems.isSold eq false) and
+                    (AuctionItems.expiresAt greater LocalDateTime.now())
                 }.singleOrNull()
                 
                 if (auctionRow == null) {
@@ -555,7 +557,8 @@ class AuctionManager(private val plugin: Main, private val economy: EconomyProvi
                 val auctionItem = AuctionItems.select { 
                     AuctionItems.id eq auctionId and 
                     AuctionItems.isActive and 
-                    not(AuctionItems.isSold)
+                    not(AuctionItems.isSold) and
+                    (AuctionItems.expiresAt greater LocalDateTime.now())
                 }.singleOrNull()
                 
                 if (auctionItem == null) {
